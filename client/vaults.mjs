@@ -162,15 +162,22 @@ export function renderVaults(context) {
   const filter = $('filter').value;
   const time = +context.position.timestamp;
   const selected = visiblePolicies(rows, filter, address, provider, time);
+  if (filter === 'open') selected.sort((a, b) => {
+    const rate = row => Number(BigInt(row.state.terms.premium) * 10000n / BigInt(row.state.terms.max_payout));
+    return rate(b) - rate(a);
+  });
   $('summary').textContent = `${selected.length} ${selected.length === 1 ? 'policy' : 'policies'} · ${partial ? 'Totals only include loaded vaults. Load earlier vaults or refresh.' : 'Select a vault for terms and available actions.'}`;
   $('list').replaceChildren(...selected.map(row => {
     const item = el('div', '', 'record');
     const { terms } = row.state;
     const status = phase(row, time);
-    for (const [name, value] of [[`#${row.index} · ${short(row.address)}`, status],
+    const cells = [[`#${row.index} · ${short(row.address)}`, status],
       [`Limit · ${row.market?.debtSymbol ?? 'USDC'}`, number(terms.max_payout)],
       [`Premium · ${row.market?.debtSymbol ?? 'USDC'}`, number(terms.premium)],
-      ['Trigger', triggerLabel(terms.trigger_price, row.market?.oracleAsset)]]) {
+      ['Trigger', triggerLabel(terms.trigger_price, row.market?.oracleAsset)]];
+    if (status === 'Open') cells.splice(3, 0, ['Return on payout',
+      `${(Number(BigInt(terms.premium) * 10000n / BigInt(terms.max_payout)) / 100).toFixed(2)}%`]);
+    for (const [name, value] of cells) {
       const cell = el('div');
       const label = el('b', value);
       if (!item.childElementCount) {
