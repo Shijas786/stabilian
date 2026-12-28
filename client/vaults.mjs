@@ -3,7 +3,7 @@ import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from '.
 import { watchWindow } from '../lib/underwriting.mjs';
 import { rpcUrl } from './config.mjs';
 import { $, api, button, close, details, el, explorer, link, run, show } from './dialog.mjs';
-import { date, number, phase, price, short, totals } from './portfolio.mjs';
+import { balanceAmount, date, number, phase, price, short, visiblePolicies } from './portfolio.mjs';
 import { fundingLink, writeFundingTag } from '../public/funding-link.js';
 import { reportDialog } from './monitor.mjs';
 
@@ -27,7 +27,7 @@ function share(row) {
     await navigator.clipboard.writeText(url);
     $('notice').textContent = 'Funding link copied.';
   }));
-  const nodes = [copy, link('Open funding link ↗', url)];
+  const nodes = [copy, link('Open funding link', url)];
   if (globalThis.NDEFReader) nodes.push(button('Write NFC tag', () => run('Hold the tag nearby…', async () => {
     await writeFundingTag(row.index, row.address, row.market?.id);
     $('notice').textContent = 'Funding link written.';
@@ -105,7 +105,8 @@ export function inspect(row, context) {
     }
     const actions = [];
     if (['Active', 'Expired', 'Triggered'].includes(q.status))
-      actions.push(button('Worker & alerts', () => run('Reading worker…', () => reportDialog(row))));
+      actions.push(button('Worker & alerts', () => run('Reading worker…',
+        () => reportDialog(row, context.provider || signer === provider))));
     if (health) actions.push(el('p', healthNotice));
     if (q.receipt) {
       values.push([`Debt · ${row.market?.debtSymbol ?? 'USDC'}`, q.receipt.map(r => number(r.debt)).join(' → ')],
@@ -117,7 +118,7 @@ export function inspect(row, context) {
     if (status === 'Open') {
       values.push(...riskRows(q.plan, terms.premium, terms.max_payout));
       if (signer && !owner) {
-        values.push([`Available ${row.market?.debtSymbol ?? 'USDC'}`, number(q.available)], ['Balance committed', q.utilizationBps == null ? '—' : `${+q.utilizationBps / 100}%`]);
+        values.push([`Available ${row.market?.debtSymbol ?? 'USDC'}`, balanceAmount(q.available)], ['Balance committed', q.utilizationBps == null ? '—' : `${+q.utilizationBps / 100}%`]);
         if (q.canFund) actions.push(button('Review funding', () => review('Fund this vault', [['Vault', vault], ...values],
           `${row.market?.proven === false ? 'No repayment has been recorded on this market yet. ' : ''}You can lose the full deposit minus premium. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`,
           async wallet => {
@@ -160,8 +161,7 @@ export function renderVaults(context) {
   const { rows, provider, address, partial } = context;
   const filter = $('filter').value;
   const time = +context.position.timestamp;
-  const selected = filter === 'owner' ? totals(rows, address, provider, time).mine :
-    filter === 'open' ? rows.filter(r => phase(r, time) === 'Open' && r.state.terms.borrower !== address) : rows;
+  const selected = visiblePolicies(rows, filter, address, provider, time);
   $('summary').textContent = `${selected.length} ${selected.length === 1 ? 'policy' : 'policies'} · ${partial ? 'Totals only include loaded vaults. Load earlier vaults or refresh.' : 'Select a vault for terms and available actions.'}`;
   $('list').replaceChildren(...selected.map(row => {
     const item = el('div', '', 'record');
@@ -180,7 +180,7 @@ export function renderVaults(context) {
       cell.append(el('small', name), label);
       item.append(cell);
     }
-    item.append(button('Details ↗', () => inspect(row, context)));
+    item.append(button('Details', () => inspect(row, context)));
     return item;
   }));
 }

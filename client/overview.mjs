@@ -1,13 +1,14 @@
 import { snapshotPlan } from '../lib/plan.mjs';
-import { markets, marketById } from '../lib/markets.mjs';
+import { markets } from '../lib/markets.mjs';
 import { triggerLabel } from './offer.mjs';
 import { collateralMarket, heldCollateral, marketMismatch } from './portfolio.mjs';
 import { $, el } from './dialog.mjs';
-import { date, number, phase, price, totals } from './portfolio.mjs';
+import { balanceAmount, date, number, phase, price, totals } from './portfolio.mjs';
 
 const text = (id, value) => { $(id).textContent = value; };
 const count = (n, label) => `${n} ${label}${n === 1 ? '' : 's'}`;
 const usd = value => value == null ? 'Unavailable' : `${number(value)} USDC`;
+const usdBalance = value => value == null ? 'Unavailable' : `${balanceAmount(value)} USDC`;
 const percent = (a, b) => b ? `${Number(a * 1000n / b) / 10}%` : '0%';
 
 function metrics(side, title, entries) {
@@ -33,8 +34,8 @@ function renderProvider({ rows, address, funds, position: p, more }, totals, bro
   const share = funds ? percent(locked, locked + available) : null;
   text('headline', open.length ? `${count(open.length, 'open request')}\nfor protection` :
     more ? 'No open requests\nin loaded vaults' : 'No open requests\nright now');
-  text('committed', usd(locked));
-  text('liquid', usd(available));
+  text('committed', usdBalance(locked));
+  text('liquid', usdBalance(available));
   text('exposure', share ? `${share} of capital committed` : 'Balance unavailable');
   $('used').style.width = share ?? '0%';
   $('browse').onclick = () => browse('all');
@@ -43,8 +44,10 @@ function renderProvider({ rows, address, funds, position: p, more }, totals, bro
   ]);
   metrics('right', 'Your payments', [
     ['Premiums received', usd(premium)], ['Repaid to Blend', usd(repaid)],
-    [`${marketById(p.marketId)?.oracleAsset ?? p.collateralSymbol} price feed`, price(p.market?.price)],
   ]);
+  text('freshness', p.market ?
+    `Protection feed ${price(p.market.price, p.market.decimals)} · updated ${date(p.market.timestamp)}` :
+    'Protection feed unavailable');
   text('warning', 'A provider locks the full payout in a separate vault. Unused collateral can be reclaimed after expiry and the grace period.');
   if (open.length) {
     action('Fund a request', 'Receive the premium upfront. The full amount you lock can go toward the borrower’s Blend debt.', 'Browse requests', () => browse('open'));
@@ -98,7 +101,7 @@ function actualCollateral(p) {
     const market = markets.find(item => item.collateral === row.asset || item.debt === row.asset);
     const symbol = market?.collateral === row.asset ? market.collateralSymbol :
       market?.debt === row.asset ? market.debtSymbol : row.asset.slice(0, 8);
-    return `${number(row.supplied, 7, 3)} ${symbol}`;
+    return `${balanceAmount(row.supplied)} ${symbol}`;
   }).join(' · ');
 }
 
@@ -142,9 +145,9 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
     if (plan) setChart(p, blend, plan, drop);
     const health = plan?.stressedHealth ?? p.healthFactor;
     metrics('left', 'Your loan', [
-      ['Borrowed', `${number(debt, 7, 3)} ${p.debtSymbol}`, 'debt'],
+      ['Borrowed', `${balanceAmount(debt)} ${p.debtSymbol}`, 'debt'],
       [mismatch ? 'Collateral assets' : 'Collateral', mismatch ? actualCollateral(p) :
-        `${number(p.collateralBalance, 7, 3)} ${p.collateralSymbol}`],
+        `${balanceAmount(p.collateralBalance)} ${p.collateralSymbol}`],
       mismatch ? ['Market pair', 'Not supported here'] :
         [drop ? 'Projected health' : 'Health factor', number(health, p.decimals, 4), 'hf'],
     ]);
@@ -154,7 +157,7 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
     ] : [
       [`Debt covered · ${p.debtSymbol}`, percent(covered > debt ? debt : covered, debt)],
       [`Payout limit · ${p.debtSymbol}`, usd(covered)],
-      [`Payout for health 1.5 · ${p.debtSymbol}`, !plan ? '—' : plan.repayUsdc === 0n ? 'None' :
+      [`Payout for health 1.5 · ${p.debtSymbol}`, !plan ? '—' : plan.repayUsdc === 0n ? 'Not needed' :
         plan.repayUsdc == null ? 'Not reachable' : usd(plan.repayUsdc)],
     ]);
   };

@@ -12,6 +12,17 @@ export function number(value, places = 7, precision = 7) {
   const decimal = digits.slice(integer.length);
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: precision }).format(`${integer}.${decimal}`);
 }
+export function balanceAmount(value, places = 7) {
+  if (value == null) return '—';
+  const raw = BigInt(value);
+  const absolute = raw < 0n ? -raw : raw;
+  const scale = 10n ** BigInt(places);
+  const integer = absolute / scale;
+  const fraction = places ? `.${String(absolute % scale).padStart(places, '0')}` : '';
+  const decimal = `${raw < 0n ? '-' : ''}${integer}${fraction}`;
+  const format = integer ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 4 };
+  return new Intl.NumberFormat('en-US', format).format(decimal);
+}
 export const price = (value, places = 7) => value == null ? '—' : `$${number(value, places)}`;
 
 export function amount(value, allowZero = false) {
@@ -71,6 +82,18 @@ export function totals(policies, owner, provider, time = now()) {
     premium: sum(mine.filter(row => row.state.provider), state => state.terms.premium),
     repaid: sum(mine, state => state.repaid),
   };
+}
+
+export function visiblePolicies(rows, filter, owner, provider, time = now()) {
+  if (filter === 'owner') return totals(rows, owner, provider, time).mine;
+  if (filter === 'open') return rows.filter(row =>
+    phase(row, time) === 'Open' && row.state.terms.borrower !== owner);
+  if (filter === 'all') return rows.filter(row => {
+    const closedUnfunded = !row.state.funded_at &&
+      (row.state.status[0] === 'Cancelled' || ['Refundable', 'Lapsed'].includes(phase(row, time)));
+    return !closedUnfunded;
+  });
+  return rows;
 }
 
 export function policyTerms(input, position, available, market = marketById(position.marketId) ?? defaultMarket) {

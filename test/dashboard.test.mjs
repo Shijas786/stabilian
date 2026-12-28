@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scValToNative } from '@stellar/stellar-sdk';
 import {
-  amount, collateralMarket, marketMismatch, number, phase, policyTerms, repaymentLimit, totals,
+  amount, balanceAmount, collateralMarket, marketMismatch, number, phase, policyTerms,
+  repaymentLimit, totals, visiblePolicies,
 } from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
@@ -90,6 +91,24 @@ test('amounts round trip without losing the smallest unit', () => {
     assert.equal(number(amount(value)).replaceAll(',', ''), value);
   }
   for (const bad of ['0', '1e2', '-1', '0.00000001', '1,000']) assert.throws(() => amount(bad));
+});
+
+test('balance formatting keeps large values concise and small values significant', () => {
+  assert.equal(balanceAmount(48995300000n), '4,899.53');
+  assert.equal(balanceAmount(42000n), '0.0042');
+  assert.equal(balanceAmount(1234567n), '0.1235');
+  assert.equal(balanceAmount(0n), '0');
+});
+
+test('All policies hides closed unfunded requests while Including cancelled keeps them', () => {
+  const cancelled = vault('Cancelled');
+  const refundable = vault('AwaitingFunding');
+  const lapsed = vault('AwaitingPremium');
+  const funded = vault('Active');
+  funded.state.funded_at = '80';
+  const rows = [cancelled, refundable, lapsed, funded];
+  assert.deepEqual(visiblePolicies(rows, 'all', 'owner', false, 100), [funded]);
+  assert.deepEqual(visiblePolicies(rows, 'cancelled', 'owner', false, 100), rows);
 });
 
 test('repayment allows accrued interest but never exceeds the available USDC', () => {

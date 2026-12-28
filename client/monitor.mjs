@@ -2,7 +2,14 @@ import { $, api, button, el, explorer, link, show } from './dialog.mjs';
 import { date, phase, short, totals } from './portfolio.mjs';
 import { reasons, signal } from '../lib/alerts.mjs';
 
-function reportView(row, data) {
+function providerMessage(code, message) {
+  if (code === 'paid') return "The vault repaid the borrower's Blend debt.";
+  if (code === 'refunded') return 'Your unused payout was returned to you.';
+  return message?.replace(/\byour debt\b/gi, "the borrower's Blend debt")
+    .replace(/\byour loan\b/gi, "the borrower's loan");
+}
+
+function reportView(row, data, providerView = false) {
   const { address: vault } = row;
   const box = el('div', '', 'report');
   if (!data || data.vault !== vault) {
@@ -10,7 +17,7 @@ function reportView(row, data) {
     return box;
   }
   const { report, now, bot } = data;
-  const text = signal(report, now);
+  const text = providerView ? providerMessage(report.code, signal(report, now)) : signal(report, now);
   const urgent = !report?.closed && (!report || now - report.attempt > 120 ||
     ['near', 'unavailable', 'failed', 'refundFailed', 'lapsed', 'ineligible'].includes(report.code));
   box.append(el('strong', text, urgent ? 'urgent' : ''));
@@ -26,7 +33,7 @@ function reportView(row, data) {
   history.append(el('summary', `Alert history (${report.events.length})`));
   for (const { code, at, hash } of report.events) {
     const line = el('p');
-    line.append(el('small', date(at)), el('span', reasons[code] + ' '));
+    line.append(el('small', date(at)), el('span', `${providerView ? providerMessage(code, reasons[code]) : reasons[code]} `));
     if (/^[a-f0-9]{64}$/.test(hash)) line.append(link('Transaction ↗', `${explorer}/tx/${hash}`));
     history.append(line);
   }
@@ -38,10 +45,10 @@ async function load(row) {
   return api(`monitor?vault=${row.address}`).catch(() => null);
 }
 
-export async function reportDialog(row) {
+export async function reportDialog(row, providerView = false) {
   const data = await load(row);
   show(`Worker · policy #${row.index}`, link('View vault ↗', `${explorer}/contract/${row.address}`),
-    reportView(row, data));
+    reportView(row, data, providerView));
 }
 
 export function monitor(context, inspect, onChange) {
@@ -72,7 +79,7 @@ export function monitor(context, inspect, onChange) {
       const open = entry.content.querySelector('details')?.open;
       entry.item.hidden = Boolean(data && !data.report && !active.includes(row));
       entry.data = data;
-      entry.content.replaceChildren(reportView(row, data));
+      entry.content.replaceChildren(reportView(row, data, provider));
       const history = entry.content.querySelector('details');
       if (history && open) history.open = true;
     }));

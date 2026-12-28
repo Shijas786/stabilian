@@ -1,5 +1,5 @@
 import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
-import { amount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
+import { amount, balanceAmount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
 import { renderOverview } from './overview.mjs';
 import { snapshotPlan } from '../lib/plan.mjs';
 import { preview } from '../lib/underwriting.mjs';
@@ -62,12 +62,18 @@ function history() {
 
 function marketPicker() {
   $('market-picker').replaceChildren(...markets.map(market => {
-    const control = button(market.shortName, () => selectMarket(market.id));
+    const control = button('', () => selectMarket(market.id));
     control.title = market.name;
-    if (!market.proven) {
-      control.replaceChildren(el('span', market.shortName),
-        el('span', 'Not yet proven', 'market-unproven full'),
-        el('span', 'Unproven', 'market-unproven compact'));
+    control.replaceChildren(
+      el('span', market.shortName, 'market-label full'),
+      el('span', market.compactName ?? market.shortName, 'market-label compact'));
+    if (market.proven === false) {
+      const dot = el('span', '', 'market-unproven dot');
+      dot.title = 'Not yet proven';
+      dot.setAttribute('role', 'img');
+      dot.setAttribute('aria-label', 'Not yet proven');
+      control.append(el('span', 'Not yet proven', 'market-unproven full'),
+        el('span', 'Unproven', 'market-unproven medium'), dot);
     }
     control.setAttribute('aria-pressed', String(market.id === activeMarket.id));
     return control;
@@ -98,7 +104,7 @@ function review(title, rows, explanation, submit, success = 'Transaction confirm
   if (!signer) return account();
   const owner = signer;
   show(title, details([['Signing account', owner], ...rows]), el('p', explanation),
-    button('Sign with passkey ↗', () => run('Confirm with your passkey…', async () => {
+    button('Sign with passkey', () => run('Confirm with your passkey…', async () => {
       if (owner !== signer) throw Error('Account changed. Refresh and review again.');
       const result = await submit(wallet, owner);
       confirmed(title, result.hash, success);
@@ -261,7 +267,7 @@ function guide(context, reports) {
 
 function actions({ provider, funds, position }) {
   const buttons = [];
-  if (!signer && provider) buttons.push(button('Get started ↗', account, 'primary'));
+  if (!signer && provider) buttons.push(button('Get started', account, 'primary'));
   if (signer && funds?.canClaim && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', grant, 'primary'));
   if (signer && funds && !funds.canClaim && !BigInt(position.debtBalance)) {
     const faucet = link(`Get testnet ${activeMarket.collateralSymbol} from Blend's faucet ↗`, 'https://testnet.blend.capital');
@@ -321,6 +327,7 @@ async function refresh() {
   text('connect', signer ? 'My passkey' : 'Connect passkey');
   text('mode', signer ? 'Your passkey is connected.' :
     `You are viewing a ${watched ? 'public' : 'published'} account. Connect a passkey to manage your own position.`);
+  $('available').hidden = !signer && !provider;
   text('available', 'Reading Stellar…');
   marketPicker();
   text('ledger', 'Refreshing…');
@@ -341,8 +348,11 @@ async function refresh() {
     if (id !== generation) return;
     if (position.address !== owner || position.network !== 'testnet' || (funds && funds.address !== owner)) throw Error('Unexpected account.');
     snapshot = { ...vaults, position, funds, address: owner, provider, signer, wallet, review, account, refresh };
-    text('available', funds ? `${number(funds.collateral)} ${activeMarket.collateralSymbol} · ${number(funds.debt ?? funds.usdc)} ${activeMarket.debtSymbol} available${!funds.canClaim ? ' · No market faucet' : !funds.claimed && !funds.stocked ? ' · Faucet empty' : ''}` :
-      signer || provider ? 'Balance unavailable. Refresh to retry.' : 'Connect a passkey to manage your own position.');
+    const showAvailable = Boolean(funds || signer || provider);
+    $('available').hidden = !showAvailable;
+    if (showAvailable) text('available', funds ?
+      `${balanceAmount(funds.collateral)} ${activeMarket.collateralSymbol} · ${balanceAmount(funds.debt ?? funds.usdc)} ${activeMarket.debtSymbol} available${!funds.canClaim ? ' · No market faucet' : !funds.claimed && !funds.stocked ? ' · Faucet empty' : ''}` :
+      'Balance unavailable. Refresh to retry.');
     renderOverview(snapshot, { request, loan, browse, switchMarket: selectMarket });
     actions(snapshot);
     renderVaults(snapshot);
@@ -354,6 +364,7 @@ async function refresh() {
     if (id !== generation) return;
     text('ledger', 'Unavailable');
     text('headline', 'Couldn’t load this account');
+    $('available').hidden = false;
     text('available', 'No snapshot');
     text('alert', `${e.message} Check the address or refresh.`);
     $('alert').hidden = false;

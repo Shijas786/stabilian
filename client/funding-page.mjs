@@ -1,5 +1,6 @@
 import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from './offer.mjs';
-import { number } from './portfolio.mjs';
+import { StrKey } from '@stellar/stellar-sdk';
+import { balanceAmount, number } from './portfolio.mjs';
 import { passkeys } from './passkeys.mjs';
 import { fundingLink } from '../public/funding-link.js';
 import { marketById } from '../lib/markets.mjs';
@@ -12,11 +13,14 @@ const button = document.querySelector('#approve');
 const notice = document.querySelector('#notice');
 const inspect = document.querySelector('#inspect');
 const explorer = 'https://stellar.expert/explorer/testnet';
+const validVault = StrKey.isValidContract(vault ?? '');
 const amount = n => `${BigInt(n) / 10000000n}.${String(BigInt(n) % 10000000n).padStart(7, '0')}`;
 const date = n => new Date(Number(n) * 1000).toLocaleString();
 let wallet, provider, reviewed;
 
 async function review() {
+  inspect.hidden = !validVault;
+  if (!validVault) throw new Error();
   fundingLink(index, vault, marketId);
   inspect.href = `${explorer}/contract/${vault}`;
   const query = new URLSearchParams({ index, vault });
@@ -46,7 +50,7 @@ async function review() {
   ];
   if (market?.proven === false)
     rows.push(['Market status', 'No repayment has been recorded on this market yet.']);
-  if (provider) rows.push(['Provider', provider], ['Available USDC', amount(quote.available)]);
+  if (provider) rows.push(['Provider', provider], ['Available USDC', balanceAmount(quote.available)]);
   const list = document.createElement('dl');
   for (const [label, value] of rows) {
     const dt = document.createElement('dt');
@@ -63,7 +67,7 @@ async function review() {
   else if (provider && !quote.canFund) notice.textContent = 'Funding unavailable. Check your balance, the borrower’s position and that you are using separate accounts.';
   else {
     button.hidden = false;
-    button.textContent = provider ? 'Sign funding ↗' : 'Connect passkey ↗';
+    button.textContent = provider ? 'Sign funding' : 'Connect passkey';
     notice.textContent = `All locked USDC can go to Blend. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`;
     return { key: fundingKey(quote),
       trigger: terms.trigger_price, minimum: quote.plan?.minimum };
