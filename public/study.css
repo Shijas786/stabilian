@@ -48,8 +48,8 @@ a:hover,button:hover{color:var(--mark)}
 :root{--p:5vw}.brand{font-size:16px;gap:5px}.brand img{width:25px;height:25px}.controls{gap:13px}.position{font-size:13px;gap:6px}.position span{font-size:16px}
 .kicker,.micro,.next{font-size:10px}.titles{top:15%}h1{font-size:min(10.9vw,7.5vh);margin-top:21px}h2{font-size:8.15vw}p{max-width:34ch;font-size:15px}.progress{width:56px}
 }
-@media(max-width:450px){.controls{gap:5px}.position{font-size:12px}.position span{font-size:15px}.brand{font-size:15px}.micro{font-size:9px;letter-spacing:.04em}.progress{width:39px}.next{font-size:10px;letter-spacing:.06em}.kicker{font-size:9px}}
-@media(max-height:620px){header{min-height:50px}.foot{min-height:45px}.titles{top:13%}h1,h2{font-size:8.5vh;margin-top:1vh}p{font-size:13px;margin:6px auto 0}.kicker{font-size:9px}}
+@media(max-width:450px){.feature p{max-width:32ch}.controls{gap:5px}.position{font-size:12px}.position span{font-size:15px}.brand{font-size:15px}.micro{font-size:9px;letter-spacing:.04em}.progress{width:39px}.next{font-size:10px;letter-spacing:.06em}.kicker{font-size:9px}}
+@media(max-height:620px){header{min-height:50px}.foot{min-height:45px}.titles{top:13%}h1,h2{font-size:8.5vh;margin-top:1vh}p{font-size:13px;line-height:1.35;margin:6px auto 0}.kicker{font-size:9px}}
 
 @media(min-width:960px){.titles{top:11.8%}h1{font-size:min(6.7vw,8.65vh)}h2{font-size:min(5.6vw,7.2vh)}p{max-width:54ch}}
 @media(max-height:760px){.titles{top:12%}h1,h2{margin-top:10px}p{margin-top:8px;font-size:14px}}
