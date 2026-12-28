@@ -11,12 +11,14 @@ export function passkeys({ origin = location.origin, storage = new IndexedDBStor
   });
   return {
     async create(label) {
-      const result = await kit.createWallet('Stabilian', label, { autoSubmit: true });
+      const result = await kit.createWallet('Stabilian', label, {
+        autoSubmit: true, authenticatorSelection: { residentKey: 'required' },
+      });
       if (!result.submitResult?.success) throw new Error(result.submitResult?.error ?? 'Deployment failed');
       return { address: result.contractId, hash: result.submitResult.hash };
     },
     async connect(prompt = false) {
-      const wallet = await kit.connectWallet(prompt ? { prompt: true } : undefined);
+      const wallet = await kit.connectWallet(prompt ? { fresh: true } : undefined);
       return wallet?.contractId ?? null;
     },
     disconnect: () => kit.disconnect(),
