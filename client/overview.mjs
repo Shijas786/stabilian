@@ -1,5 +1,5 @@
-import deployment from '../deployment.json' with { type: 'json' };
 import { snapshotPlan } from '../lib/plan.mjs';
+import { marketById } from '../lib/markets.mjs';
 import { triggerLabel } from './offer.mjs';
 import { $, el } from './dialog.mjs';
 import { date, number, phase, price, totals } from './portfolio.mjs';
@@ -27,7 +27,7 @@ function action(title, message, label, onClick) {
 
 function renderProvider({ rows, address, funds, position: p, more }, totals, browse) {
   const { locked, mine, premium, repaid, active } = totals;
-  const available = funds && BigInt(funds.usdc);
+  const available = funds && BigInt(funds.debt ?? funds.usdc);
   const open = rows.filter(r => phase(r, +p.timestamp) === 'Open' && r.state.terms.borrower !== address);
   const share = funds ? percent(locked, locked + available) : null;
   text('headline', open.length ? `${count(open.length, 'open request')}\nfor protection` :
@@ -41,7 +41,8 @@ function renderProvider({ rows, address, funds, position: p, more }, totals, bro
     ['Funded', mine.length], ['Active', active.length], ['Payouts', mine.filter(r => BigInt(r.state.repaid)).length],
   ]);
   metrics('right', 'Your payments', [
-    ['Premiums received', usd(premium)], ['Repaid to Blend', usd(repaid)], ['Protection feed', price(p.market?.price)],
+    ['Premiums received', usd(premium)], ['Repaid to Blend', usd(repaid)],
+    [`${marketById(p.marketId)?.oracleAsset ?? p.collateralSymbol} price feed`, price(p.market?.price)],
   ]);
   text('warning', 'A provider locks the full payout in a separate vault. Unused collateral can be reclaimed after expiry and the grace period.');
   if (open.length) {
@@ -55,7 +56,7 @@ function setChart(p, blend, plan, drop) {
   const chart = $('chart');
   const current = Number(plan.stressedBlendPrice) / 10 ** p.decimals;
   const today = Number(blend) / 10 ** p.decimals;
-  const limit = Number(p.xlmThreshold) / 10 ** p.decimals;
+  const limit = Number(p.collateralThreshold) / 10 ** p.decimals;
   const feed = p.market ? Number(p.market.price) / 10 ** p.market.decimals : 0;
   const scale = 91.3 / Math.max(today, limit, feed);
   for (const [label, value] of Object.entries({ today, current, limit, feed })) {
@@ -66,43 +67,50 @@ function setChart(p, blend, plan, drop) {
   chart.classList.toggle('clustered', Math.abs(today - limit) * scale < 38);
   chart.classList.toggle('below-limit', today < limit);
   chart.classList.toggle('at-risk', current < limit);
-  text('threshold', price(p.xlmThreshold, p.decimals));
+  text('threshold', price(p.collateralThreshold, p.decimals));
   text('price', price(p.market?.price, p.market?.decimals));
   text('blendPrice', price(blend, p.decimals));
   $('projection').hidden = !drop;
   text('projection', `Projected price · ${price(plan.stressedBlendPrice, p.decimals)}`);
   text('percent', `${drop}%`);
-  $('drop').setAttribute('aria-valuetext', `${drop}% drop, ${price(plan.stressedBlendPrice, p.decimals)} per XLM`);
+  $('drop').setAttribute('aria-valuetext', `${drop}% drop, ${price(plan.stressedBlendPrice, p.decimals)} per ${p.collateralSymbol}`);
 }
 
 function headline(p, blend, plan, drop) {
+  const threshold = BigInt(p.collateralThreshold ?? 0);
   if (p.liquidatable && (!plan || !drop)) return 'This loan is at risk\nof liquidation';
-  if (!BigInt(p.usdcDebt)) return 'No USDC debt\non Blend';
+  if (!BigInt(p.debtBalance)) return `No ${p.debtSymbol} debt\non Blend`;
   if (!plan) return 'Your Blend position';
-  if (drop) return plan.stressedBlendPrice < BigInt(p.xlmThreshold) ?
+  if (drop) return plan.stressedBlendPrice < threshold ?
     `At a ${drop}% drop,\nthis loan is at risk` : `At a ${drop}% drop,\nhealth is ${number(plan.stressedHealth, p.decimals, 3)}`;
-  if (!BigInt(p.xlmThreshold)) return 'Other collateral\ncovers this loan';
-  const buffer = percent(blend - BigInt(p.xlmThreshold), blend);
-  return buffer === '0%' ? 'XLM is near the\nliquidation threshold' : `XLM can fall ${buffer}\nbefore liquidation`;
+  if (!threshold) return 'Other collateral\ncovers this loan';
+  const buffer = percent(blend - threshold, blend);
+  return buffer === '0%' ? `${p.collateralSymbol} is near the\nliquidation threshold` :
+    `${p.collateralSymbol} can fall ${buffer}\nbefore liquidation`;
 }
 
 function renderBorrower({ position: p, partial }, totals, { request, browse }) {
   const { covered, active, repaid } = totals;
-  const debt = BigInt(p.usdcDebt);
-  const blend = BigInt(p.reserves.find(row => row.asset === deployment.xlm)?.price ?? 0);
-  const supported = debt && blend && p.xlmThreshold != null;
+  const debt = BigInt(p.debtBalance);
+  const blend = BigInt(p.reserves.find(row => row.asset === p.collateralAsset)?.price ?? 0);
+  const supported = debt && blend && p.collateralThreshold != null;
   $('risk').hidden = !supported;
-  $('planner').hidden = !debt || !BigInt(p.xlmCollateral);
+  $('planner').hidden = !debt || !BigInt(p.collateralBalance);
+  $('risk').setAttribute('aria-label', `${p.collateralSymbol} prices`);
+  document.querySelector('#drop-label')?.firstChild &&
+    (document.querySelector('#drop-label').firstChild.textContent = `Blend ${p.collateralSymbol} drop (%)`);
+  document.querySelector('#payout-label')?.firstChild &&
+    (document.querySelector('#payout-label').firstChild.textContent = `Payout (${p.debtSymbol})`);
   text('warning', 'Blend price and the protection feed come from different sources and can differ. A payout may not arrive before liquidation.');
   if (!debt) {
-    action('Open a Blend loan', 'Supply XLM as collateral and borrow USDC before requesting protection.', 'Open loan', request);
+    action('Open a Blend loan', `Supply ${p.collateralSymbol} as collateral and borrow ${p.debtSymbol} before requesting protection.`, 'Open loan', request);
   } else if (active.length) {
     action('Protection funded', 'Review each vault to enable offline repayment. Debt changes can invalidate an approval.', 'Review vaults', () => browse('owner'));
   } else {
     action(partial ? 'No cover in loaded vaults' : 'This loan is not covered',
       'Choose a Blend health or price trigger. Protection starts only when a provider locks the payout.', 'Request protection', request);
   }
-  const trigger = active.length === 1 ? ` · ${triggerLabel(active[0].state.terms.trigger_price)}` : '';
+  const trigger = active.length === 1 ? ` · ${triggerLabel(active[0].state.terms.trigger_price, active[0].market?.oracleAsset)}` : '';
   $('freshness').append(`${!supported && p.market ? ` · ${price(p.market.price)}` : ''}${trigger} · Repaid ${usd(repaid)}`);
 
   return drop => {
@@ -113,15 +121,15 @@ function renderBorrower({ position: p, partial }, totals, { request, browse }) {
     if (plan) setChart(p, blend, plan, drop);
     const health = plan?.stressedHealth ?? p.healthFactor;
     metrics('left', 'Your loan', [
-      ['Borrowed', `${number(debt, 7, 3)} USDC`, 'debt'],
-      ['Collateral', `${number(p.xlmCollateral, 7, 3)} XLM`],
+      ['Borrowed', `${number(debt, 7, 3)} ${p.debtSymbol}`, 'debt'],
+    ['Collateral', `${number(p.collateralBalance, 7, 3)} ${p.collateralSymbol}`],
       [drop ? 'Projected health' : 'Health factor', number(health, p.decimals, 4), 'hf'],
     ]);
     $('hf').classList.toggle('negative', health != null && BigInt(health) < 10n ** BigInt(p.decimals));
     metrics('right', 'Your protection', [
-      ['Debt covered', percent(covered > debt ? debt : covered, debt)],
-      ['Payout limit', usd(covered)],
-      ['Payout for health 1.5', !plan ? '—' : plan.repayUsdc === 0n ? 'None' :
+      [`Debt covered · ${p.debtSymbol}`, percent(covered > debt ? debt : covered, debt)],
+      [`Payout limit · ${p.debtSymbol}`, usd(covered)],
+      [`Payout for health 1.5 · ${p.debtSymbol}`, !plan ? '—' : plan.repayUsdc === 0n ? 'None' :
         plan.repayUsdc == null ? 'Not reachable' : usd(plan.repayUsdc)],
     ]);
   };

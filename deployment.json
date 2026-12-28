@@ -4,6 +4,122 @@
   "pool": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
   "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
   "xlm": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "markets": [
+    {
+      "id": "testnet-xlm",
+      "name": "Blend TestnetV2 · XLM",
+      "shortName": "TestnetV2 XLM",
+      "pool": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
+      "collateral": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "debt": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "collateralSymbol": "XLM",
+      "debtSymbol": "USDC",
+      "oracleAsset": "XLM",
+      "guard": "CCDTMYNMDJYYU7K6GMJ6E54FMINRXPPEZG2TP2OLL465G7KMVSUEYNH2",
+      "factory": "CB7KAZCYHDAGBZQM3WWPKFB4BQ22DFOFGR3LYFSIWQ5KTXCQXOFKSLRH",
+      "faucet": "CBG23FFAQBGM5UW6YEIRBXUZIX3JAE7UIVDC2PAJXWIFGHPPZZ2VTM3O",
+      "triggers": [
+        "health",
+        "price"
+      ]
+    },
+    {
+      "id": "stabilian-xlm",
+      "name": "Stabilian pool · XLM",
+      "shortName": "Stabilian XLM",
+      "pool": "CD2ZJYOHMEDK32L3GNVX7Y5RRRZWU4MRZSD2WZMCQJWVZ3OGFLVWDW27",
+      "collateral": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "debt": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "collateralSymbol": "XLM",
+      "debtSymbol": "USDC",
+      "oracleAsset": "XLM",
+      "guard": "CCDTMYNMDJYYU7K6GMJ6E54FMINRXPPEZG2TP2OLL465G7KMVSUEYNH2",
+      "factory": "CA5FFCHPQUSMZHHCLDPHMFX5EHPPY6YR5FG6REV3NM57L4DUL7DJTZR6",
+      "faucet": "CBG23FFAQBGM5UW6YEIRBXUZIX3JAE7UIVDC2PAJXWIFGHPPZZ2VTM3O",
+      "triggers": [
+        "health",
+        "price"
+      ],
+      "transactions": {
+        "deploy_fixture": {
+          "hash": "9d4680eeb7f6ea2bfd52cc3a402f0d012c8c749cb337208dae381c28b6d1eb3b",
+          "ledger": 6488807,
+          "value": "CBUEJJPAFSIJXHLC6FY4NZJ4E2IQV24P5G37BU6ANYFAO7B5NG4OIFNI"
+        },
+        "deploy_pool": {
+          "hash": "608d0c59189f0c4325219eea3825d7f3e5ba42f720ad7165eee8356efb213e82",
+          "ledger": 6488808,
+          "value": "CD2ZJYOHMEDK32L3GNVX7Y5RRRZWU4MRZSD2WZMCQJWVZ3OGFLVWDW27"
+        },
+        "queue_xlm": {
+          "hash": "d5de0b32eb3d7ee0e1040574a326eecd5d9e894256e2cf2a2e477ea9967cb44f",
+          "ledger": 6488809,
+          "value": null
+        },
+        "set_xlm": {
+          "hash": "84df7ddd1267914d724bd68a77a3bc82467e1382ae9d25a6e16f5d03ab87ce1d",
+          "ledger": 6488810,
+          "value": 0
+        },
+        "queue_usdc": {
+          "hash": "c365c9532a2152a375f65141d24b161a59514a25ad0e3b1ae6266ba384b70287",
+          "ledger": 6488811,
+          "value": null
+        },
+        "set_usdc": {
+          "hash": "791711374fa1fd3402fa8a4c1a9caa2f5acc92fb74d57ab465b07e953c1f5cf5",
+          "ledger": 6488812,
+          "value": 1
+        },
+        "activate_pool": {
+          "hash": "d46febd4b71e48a1b2d29c353ebecfe436af8c29c5e8e23ae35ca9d75cbaf4b4",
+          "ledger": 6488813,
+          "value": null
+        },
+        "deploy_factory": {
+          "hash": "3edfe364ba3ae44bc9ab2094f579897f77be04d47063c5a01bd5f7a591cf3c72",
+          "ledger": 6488814,
+          "value": "CA5FFCHPQUSMZHHCLDPHMFX5EHPPY6YR5FG6REV3NM57L4DUL7DJTZR6"
+        }
+      },
+      "fixture": "CBUEJJPAFSIJXHLC6FY4NZJ4E2IQV24P5G37BU6ANYFAO7B5NG4OIFNI"
+    },
+    {
+      "id": "testnet-weth",
+      "name": "Blend TestnetV2 · wETH",
+      "shortName": "TestnetV2 wETH",
+      "pool": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
+      "collateral": "CAZAQB3D7KSLSNOSQKYD2V4JP5V2Y3B4RDJZRLBFCCIXDCTE3WHSY3UE",
+      "debt": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "collateralSymbol": "wETH",
+      "debtSymbol": "USDC",
+      "oracleAsset": "ETH",
+      "guard": "CAXGD5RX24B4JXZDQMIDLX3M5NN7T2MBBVY7W7AMIMYI5R3WLZQEZQW6",
+      "factory": "CAVV4JMFPTAUFBYILITOHTAPXPSFIOAER2O5DHD4FKPGTD4EMOMIKGQ5",
+      "faucet": null,
+      "triggers": [
+        "health",
+        "price"
+      ],
+      "chainlinkFeedId": "01d585327c000332000000000000000000000000000000000000000000000000",
+      "transactions": {
+        "deploy_guard": {
+          "hash": "33d15c668bde2b8278e5c2dc9a80a6809a20ecf03520b94bbaa89e2a6b5bafb2",
+          "ledger": 6488815,
+          "value": "CAXGD5RX24B4JXZDQMIDLX3M5NN7T2MBBVY7W7AMIMYI5R3WLZQEZQW6"
+        },
+        "deploy_factory": {
+          "hash": "429aa860a0759b0bc6672ddc683ae5e241f64d446c7219d705691d9f4a487efc",
+          "ledger": 6488816,
+          "value": "CAVV4JMFPTAUFBYILITOHTAPXPSFIOAER2O5DHD4FKPGTD4EMOMIKGQ5"
+        }
+      },
+      "oracleQuote": {
+        "price": "15386706499",
+        "timestamp": "1798467600"
+      }
+    }
+  ],
   "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
   "chainlink": "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4",
   "feedId": "017be2f55a000332000000000000000000000000000000000000000000000000",
@@ -22,6 +138,11 @@
       "hash": "b726b52e2e3eb353f4d96de9386f9c128db204d0f37b8b786b139a8ab42e8730",
       "ledger": 6488291,
       "wasmHash": "b1cfdb77ae6b1daaf03a29f1ed664c7a7b08f88d56723718f70a8673c35c063a"
+    },
+    "crash_fixture": {
+      "hash": "f8abe81cc51a9293af79352d62c46c167fff4a90bad88f05a175f7985774fa41",
+      "ledger": 6488806,
+      "wasmHash": "60aee184b0859a2ded57ed2cbe67d3e643b9174a90d43a3837ec8c367a33b1bf"
     }
   },
   "deployments": {

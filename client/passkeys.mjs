@@ -37,9 +37,9 @@ export function passkeys({ origin = location.origin, storage = new IndexedDBStor
       return wallet?.contractId ?? null;
     },
     disconnect: () => kit.disconnect(),
-    async approveSettlement(vault, payout, expiration, auction = false) {
+    async approveSettlement(vault, payout, expiration, auction = false, market) {
       if (!kit.contractId) throw new Error('Connect a passkey first');
-      const root = settlement(vault, kit.contractId, payout, auction);
+      const root = settlement(vault, kit.contractId, payout, auction, market);
       const entry = unsignedEntry(kit.contractId, root, expiration);
       const signed = await kit.signAuthEntry(entry, { expiration, contextRuleIds: [0, 0] });
       return signed.toXdr('base64');

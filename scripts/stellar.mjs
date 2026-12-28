@@ -45,13 +45,13 @@ export const struct = (fields) =>
       .sort()
       .map((k) => new xdr.ScMapEntry({ key: sym(k), val: fields[k] })),
   );
-export const market = (guard) =>
+export const market = (guard, config = { pool, xlm, usdc, oracleAsset: 'XLM' }) =>
   struct({
-    collateral: addr(xlm),
-    payout_asset: addr(usdc),
-    pool: addr(pool),
-    oracle_asset: sym('XLM'),
-    oracle_guard: addr(guard),
+    collateral: addr(config.collateral ?? config.xlm),
+    payout_asset: addr(config.debt ?? config.usdc),
+    pool: addr(config.pool),
+    oracle_asset: sym(config.oracleAsset),
+    oracle_guard: addr(config.guard ?? guard),
   });
 export const write = (path, data) =>
   writeFileSync(path, JSON.stringify(data, (_, v) => (typeof v === 'bigint' ? String(v) : v), 2) + '\n');
@@ -103,7 +103,7 @@ export async function view(id, method, ...args) {
   return scValToNative(sim.result.retval);
 }
 
-export const balance = (account) => view(usdc, 'balance', addr(account));
+export const balance = (account, asset = usdc) => view(asset, 'balance', addr(account));
 
 // Vaults reject funding once the feed is at or under the trigger, so receipts
 // use a trigger one tick under the live price and wait for the market to cross it.

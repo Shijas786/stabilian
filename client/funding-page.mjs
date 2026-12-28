@@ -6,6 +6,7 @@ import { fundingLink } from '../public/funding-link.js';
 const params = new URLSearchParams(location.search);
 const index = params.get('fund');
 const vault = params.get('vault');
+const marketId = params.get('market');
 const button = document.querySelector('#approve');
 const notice = document.querySelector('#notice');
 const inspect = document.querySelector('#inspect');
@@ -15,7 +16,7 @@ const date = n => new Date(Number(n) * 1000).toLocaleString();
 let wallet, provider, reviewed;
 
 async function review() {
-  fundingLink(index, vault);
+  fundingLink(index, vault, marketId);
   inspect.href = `${explorer}/contract/${vault}`;
   const query = new URLSearchParams({ index, vault });
   if (provider) query.set('provider', provider);
@@ -23,17 +24,19 @@ async function review() {
   if (!response.ok) throw new Error();
   const quote = await response.json();
   if (quote.vault !== vault || quote.index !== index || quote.network !== 'testnet' ||
-      quote.provider !== (provider ?? null)) throw new Error();
+      quote.provider !== (provider ?? null) || (marketId && quote.marketId !== marketId)) throw new Error();
   const terms = quote.terms;
+  const debtSymbol = quote.marketConfig?.debtSymbol ?? 'USDC';
+  const oracleAsset = quote.marketConfig?.oracleAsset ?? 'XLM';
   const health = BigInt(terms.trigger_price) < 0n;
   const rows = [
     ['Policy', `#${index} · ${quote.status}`],
     ['Borrower', terms.borrower],
-    ['Lock USDC', amount(terms.max_payout)],
-    ['Receive USDC', amount(terms.premium)],
+    [`Lock ${debtSymbol}`, amount(terms.max_payout)],
+    [`Receive ${debtSymbol}`, amount(terms.premium)],
     ['Maximum loss · USDC', amount(quote.maximumLoss)],
-    ['Trigger', triggerLabel(terms.trigger_price)],
-    health ? ['Blend health', number(quote.market)] : ['Guard · XLM/USD', quote.market ? amount(quote.market) : 'Unavailable'],
+    ['Trigger', triggerLabel(terms.trigger_price, oracleAsset)],
+    health ? ['Blend health', number(quote.market)] : [`Guard · ${oracleAsset}/USD`, quote.market ? amount(quote.market) : 'Unavailable'],
     ...riskRows(quote.plan, terms.premium, terms.max_payout),
     ['Fund by', date(terms.funding_deadline)],
     ['Expiry', date(terms.expires_at)],

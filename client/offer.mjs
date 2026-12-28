@@ -1,7 +1,8 @@
 import { Address, nativeToScVal } from '@stellar/stellar-sdk';
 import { number, price } from './portfolio.mjs';
 
-export const triggerLabel = t => BigInt(t) < 0n ? `Blend ≤ ${number(-BigInt(t))}` : `XLM ≤ ${price(t)}`;
+export const triggerLabel = (t, asset = 'XLM') =>
+  BigInt(t) < 0n ? `Blend ≤ ${number(-BigInt(t))}` : `${asset} ≤ ${price(t)}`;
 export const healthNotice = 'Health is checked live through expiry, not during grace. More debt shares, fewer collateral shares or another asset can block settlement.';
 
 export function fundingKey({ terms, plan }) {
@@ -20,7 +21,7 @@ export function riskRows(plan, premium, payout) {
   const hf = value => value == null ? 'Debt free' : number(value, plan.decimals);
   if (plan.minimum != null) rows.push(['Min health to fund', number(plan.minimum)]);
   return [...rows, ['Blend health now', hf(plan.currentHealth)],
-    ['Assumed Blend XLM drop', `${number(plan.dropBps, 2)}%`],
+    [`Assumed Blend ${plan.collateralSymbol ?? 'XLM'} drop`, `${number(plan.dropBps, 2)}%`],
     ['Health at drop → paid', `${hf(plan.stressedHealth)} → ${hf(plan.afterHealth)}`],
     ['USDC needed for 1.5', plan.repayUsdc == null ? 'Not reachable' : number(plan.repayUsdc)],
     ['Payout shortfall', plan.shortfall == null ? 'Cannot reach target' :

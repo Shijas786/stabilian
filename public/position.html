@@ -17,6 +17,7 @@
 <body>
 <header>
  <a class="word" href="/"><img src="/stabilian.svg" width="28" height="28" alt="">Stabilian</a>
+ <div id="market-picker" class="market-picker" role="group" aria-label="Blend market"></div>
  <nav aria-label="Dashboard role"><a href="#borrower">Borrower</a><a href="#provider">Provider</a></nav>
  <button class="primary" id="connect">Connect passkey</button>
 </header>
@@ -88,9 +89,9 @@
   <h2>Repayment planner</h2>
   <p>Compare a repayment with adding collateral at your selected price. This calculation won’t change your loan.</p>
   <form id="stress">
-   <label>Blend XLM drop (%)<input name="drop" type="number" value="0" min="0" max="99" step="0.1" required></label>
+   <label id="drop-label">Blend XLM drop (%)<input name="drop" type="number" value="0" min="0" max="99" step="0.1" required></label>
    <label>Target health<input name="target" type="number" value="1.5" min="1" max="10" step=".01" required></label>
-   <label>Payout (USDC)<input name="payout" inputmode="decimal" value="1" required></label>
+   <label id="payout-label">Payout (USDC)<input name="payout" inputmode="decimal" value="1" required></label>
    <button class="primary">Calculate</button>
   </form>
   <div id="plan" aria-live="polite"></div>
