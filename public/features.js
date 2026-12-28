@@ -101,7 +101,7 @@ function featureStudies(stellar,strokeCount){
  layers(512,809,166,77,3)
  oval(512,809,54,19,.85)
  oval(512,809,37,12,.68)
- finish('Protocol 28 · Shared executable','Shared logic.','Separate funds.','One safety update can reach every policy. Each vault still holds its own USDC.','Logic','One shared Stellar plate connects three separate vaults.')
+ finish('Immutable vault code','Pinned logic.','Separate funds.','Every vault keeps the code it was created with. Nobody can change it while it holds funds.','Logic','One shared Stellar plate connects three separate vaults.')
 
  // Passkey: continuous fingerprint ridges and a separate sensing surface.
  for(let i=0;i<13;i++){
@@ -111,7 +111,7 @@ function featureStudies(stellar,strokeCount){
   if(i<11)vector(`M${c+r-4} ${529+i*8} Q${c+r-12} ${589+i*6} ${c+r-64} ${650+i*6}`,.82,1)
  }
  for(let i=0;i<6;i++)oval(512,800+i*19,325-i*44,79-i*9,.63)
- finish('Passkeys · Sponsored fees','Sign with','a passkey.','Your device signs without a seed phrase. Stabilian sponsors eligible transaction fees.','Passkey','Fingerprint ridges float above a series of sensing rings.')
+ finish('Passkeys · Sponsored fees','Sign with','a passkey.','Your device signs without a seed phrase. Fees are sponsored.','Passkey','Fingerprint ridges float above a series of sensing rings.')
 
  // Premium and collateral references.
  for(const side of [-1,1]){
@@ -126,7 +126,7 @@ function featureStudies(stellar,strokeCount){
   for(let i=0;i<3;i++)oval(512+side*321,834+i*21,131-i*18,39-i*5,.68)
  }
  token(512,485,143,1)
- finish('Muxed addresses','Two payments.','One policy.','Separate references distinguish the borrower’s premium from the provider’s USDC collateral.','Funding','A USDC token passes between two wireframe portals.')
+ finish('Three Blend markets','XLM or wETH.','One marketplace.','Each pool has its own factory and price guard. One market’s problem never reaches another.','Markets','A USDC token passes between two wireframe portals.')
 
  // Registry: a contract folio with an outlined verification seal.
  for(let i=2;i>=0;i--){
@@ -146,7 +146,7 @@ function featureStudies(stellar,strokeCount){
   line(755+124*cos(a),720+124*sin(a),755+141*cos(a),720+141*sin(a),.7,1)
  }
  vector('M690 718L737 765L822 671',1,1)
- finish('Stellar Registry','Inspect','the evidence.','Check the contract identity, source and transaction receipt before relying on a policy.','Registry','A contract folio bears a circular verification seal.')
+ finish('Stellar Registry','Inspect','the evidence.','Check the contract identity, source and receipts before relying on a policy.','Registry','A contract folio bears a circular verification seal.')
 
  token(512,193,125,1)
  for(let i=0;i<7;i++){
@@ -156,6 +156,6 @@ function featureStudies(stellar,strokeCount){
  for(let i=0;i<4;i++)vector(`M346 ${420+i*46}L512 ${530+i*46}L678 ${420+i*46}`,.89)
  layers(512,760,312,124,2)
  for(let i=0;i<4;i++)oval(512,760,147-i*31,46-i*10,.75)
- finish('Blend · Settlement','Less debt.','Same collateral.','When the price reaches your trigger, an authorized payout goes directly to Blend. Unused USDC returns to the provider.','Payout','USDC moves directly into the linked Blend loan.')
+ finish('Blend · Settlement','Less debt.','Same collateral.','A health or price trigger sends the payout directly to Blend — even offline, with Telegram alerts. Unused USDC returns to the provider.','Payout','USDC moves directly into the linked Blend loan.')
  return frames
 }
