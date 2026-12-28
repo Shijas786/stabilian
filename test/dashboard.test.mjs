@@ -8,6 +8,7 @@ import {
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 import { nextStep } from '../client/guide.mjs';
+import { providerMessage } from '../lib/alerts.mjs';
 
 const input = { payout: '2', premium: '0.1', minutes: '60', trigger: '0.1' };
 const position = {
@@ -41,6 +42,11 @@ test('guide follows the connected borrower and requires a fresh worker report fo
   assert.equal(nextStep(ctx, reports)[0], 6);
   ctx.signer = 'other';
   assert.equal(nextStep(ctx, reports)[0], 3);
+});
+
+test('provider worker copy keeps the no-report message available', () => {
+  const message = 'No worker check recorded. Manage this loan manually.';
+  assert.equal(providerMessage(undefined, message), message);
 });
 
 test('the guide offers repayment review through the last second of price grace only', () => {

@@ -1,13 +1,6 @@
 import { $, api, button, el, explorer, link, show } from './dialog.mjs';
 import { date, phase, short, totals } from './portfolio.mjs';
-import { reasons, signal } from '../lib/alerts.mjs';
-
-function providerMessage(code, message) {
-  if (code === 'paid') return "The vault repaid the borrower's Blend debt.";
-  if (code === 'refunded') return 'Your unused payout was returned to you.';
-  return message?.replace(/\byour debt\b/gi, "the borrower's Blend debt")
-    .replace(/\byour loan\b/gi, "the borrower's loan");
-}
+import { providerMessage, reasons, signal } from '../lib/alerts.mjs';
 
 function reportView(row, data, providerView = false) {
   const { address: vault } = row;
@@ -17,7 +10,7 @@ function reportView(row, data, providerView = false) {
     return box;
   }
   const { report, now, bot } = data;
-  const text = providerView ? providerMessage(report.code, signal(report, now)) : signal(report, now);
+  const text = providerView ? providerMessage(report?.code, signal(report, now)) : signal(report, now);
   const urgent = !report?.closed && (!report || now - report.attempt > 120 ||
     ['near', 'unavailable', 'failed', 'refundFailed', 'lapsed', 'ineligible'].includes(report.code));
   box.append(el('strong', text, urgent ? 'urgent' : ''));
