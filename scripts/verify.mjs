@@ -28,13 +28,19 @@ for (const [name, address] of [
   console.log(name, address, hash);
 }
 
-for (const [name, { hash, ledger }] of [uploads, deployments, evidence.transactions].flatMap(Object.entries)) {
+async function receipt(hash, ledger) {
+  assert.match(hash, /^[a-f0-9]{64}$/);
   const response = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
-  assert.ok(response.ok, `${name}: Horizon HTTP ${response.status}`);
+  assert.ok(response.ok, `${hash}: Horizon HTTP ${response.status}`);
   const tx = await response.json();
   assert.ok(tx.successful);
   assert.equal(tx.hash, hash);
-  assert.equal(tx.ledger, ledger);
+  if (ledger !== undefined) assert.equal(tx.ledger, ledger);
+  return tx;
+}
+
+for (const [name, { hash, ledger }] of [uploads, deployments, evidence.transactions].flatMap(Object.entries)) {
+  await receipt(hash, ledger);
   console.log(name, `https://stellar.expert/explorer/testnet/tx/${hash}`);
 }
 
@@ -69,12 +75,11 @@ for (const [flag, path] of [['--passkey', 'passkey-evidence.json'], ['--offline'
   assert.equal(record.factory, evidence.factory);
   const state = flag === '--offline' ? await registeredVault(record.index, record.vault) : await view(record.vault, 'get');
   for (const [step, hash] of Object.entries(record.transactions)) {
-    const tx = await server.getTransaction(hash);
-    assert.equal(tx.status, 'SUCCESS', step);
-    if (!['transfer', 'fund'].includes(step)) assert.ok(tx.feeBump, step);
+    const tx = await receipt(hash);
+    if (!['transfer', 'fund'].includes(step)) assert.ok(tx.fee_bump_transaction, step);
     if (flag === '--offline' && step === 'fund') assert.ok(record.approvedAt < tx.ledger);
     if (flag === '--offline' && step === 'settle') {
-      const envelope = TransactionBuilder.fromXDR(tx.envelopeXdr.toXdr('base64'), Networks.TESTNET);
+      const envelope = TransactionBuilder.fromXDR(tx.envelope_xdr, Networks.TESTNET);
       const op = envelope.innerTransaction.operations[0];
       await checkApproval(op.auth[0].toXdr('base64'), record.vault, state.terms, tx.ledger - 1);
     }
@@ -89,10 +94,8 @@ if (process.argv.includes('--offline')) {
   const record = JSON.parse(readFileSync('offline-evidence.json', 'utf8'));
   for (const row of [record.repayment, record.refund]) {
     const triggered = row === record.repayment;
-    for (const { hash, ledger } of [row.create, row.deposit, row.fund, row.result]) {
-      const tx = await server.getTransaction(hash);
-      assert.equal(tx.status, 'SUCCESS');
-      assert.equal(tx.ledger, ledger);
+    for (const { hash, ledger } of [row.create, row.deposit, row.fund]) {
+      await receipt(hash, ledger);
     }
     assert.ok(row.approvedAt < row.fund.ledger && row.fund.ledger < row.result.ledger);
     const state = await registeredVault(row.index, row.vault);
@@ -101,8 +104,8 @@ if (process.argv.includes('--offline')) {
     assert.equal(state.provider, record.provider);
     assert.equal(state.repaid, triggered ? BigInt(row.locked) : 0n);
     assert.equal(await balance(row.vault), 0n);
-    const tx = await server.getTransaction(row.result.hash);
-    const envelope = TransactionBuilder.fromXDR(tx.envelopeXdr.toXdr('base64'), Networks.TESTNET);
+    const tx = await receipt(row.result.hash, row.result.ledger);
+    const envelope = TransactionBuilder.fromXDR(tx.envelope_xdr, Networks.TESTNET);
     const inner = envelope.innerTransaction ?? envelope;
     assert.equal(inner.source, row.result.source);
     assert.notEqual(inner.source, record.owner);
