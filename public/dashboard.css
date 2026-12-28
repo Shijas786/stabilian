@@ -279,3 +279,11 @@ main:not(.loading) .columns{animation-delay:.08s}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* Signed-out visitors see the connect flow and public proof only, never a published account's balances. */
+main.demo .overview,
+main.demo #monitor,
+main.demo #planner,
+main.demo #vaults,
+main.demo #available,
+main.demo #account { display: none !important; }

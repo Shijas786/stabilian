@@ -326,6 +326,8 @@ async function refresh() {
   stopMonitoring?.();
   const id = ++generation;
   const owner = address(), provider = providerMode();
+  const demo = !signer && !watched;
+  document.querySelector('main').classList.toggle('demo', demo);
   snapshot = null;
   text('headline', provider ? 'Reading vaults…' : 'Reading Blend…');
   document.querySelectorAll('nav a').forEach(a => {
@@ -363,6 +365,7 @@ async function refresh() {
       `${balanceAmount(funds.collateral)} ${activeMarket.collateralSymbol} · ${balanceAmount(funds.debt ?? funds.usdc)} ${activeMarket.debtSymbol} available${!funds.canClaim ? ' · No market faucet' : !funds.claimed && !funds.stocked ? ' · Faucet empty' : ''}` :
       'Balance unavailable. Refresh to retry.');
     renderOverview(snapshot, { request, loan, browse, switchMarket: selectMarket });
+    if (demo) text('headline', 'Connect a passkey to manage your own loan');
     actions(snapshot);
     renderVaults(snapshot);
     guide(snapshot);
