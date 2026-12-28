@@ -118,7 +118,10 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
     (document.querySelector('#drop-label').firstChild.textContent = `Blend ${p.collateralSymbol} drop (%)`);
   document.querySelector('#payout-label')?.firstChild &&
     (document.querySelector('#payout-label').firstChild.textContent = `Payout (${p.debtSymbol})`);
-  text('warning', 'Blend price and the protection feed come from different sources and can differ. A payout may not arrive before liquidation.');
+  const pausedSymbols = [...new Set(totals.paused.map(row =>
+    row.market?.collateralSymbol ?? p.collateralSymbol))];
+  text('warning', `Blend price and the protection feed come from different sources and can differ. A payout may not arrive before liquidation.${pausedSymbols.map(symbol =>
+    ` Health protection is paused while ${symbol} isn't your only collateral.`).join('')}`);
   if (mismatch) {
     const target = collateralMarket(p);
     const assets = actualCollateral(p);
@@ -165,7 +168,7 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
 
 export function renderOverview(context, { request, loan, browse, switchMarket }) {
   const { position: p, rows, address, provider, partial } = context;
-  const summary = totals(rows, address, provider, +p.timestamp);
+  const summary = totals(rows, address, provider, +p.timestamp, provider ? null : p);
   text('ledger', `Ledger ${p.ledgers[1]}`);
   text('freshness', p.market ? `Protection feed updated ${date(p.market.timestamp)}` : 'Protection feed unavailable');
   $('partial').hidden = !partial;

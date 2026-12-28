@@ -75,14 +75,17 @@ export function phase({ state }, time = now()) {
   return status;
 }
 
-export function totals(policies, owner, provider, time = now()) {
+export function totals(policies, owner, provider, time = now(), position = null) {
   const mine = policies.filter(({ state }) =>
     (provider ? state.provider : state.terms.borrower) === owner);
   const sum = (rows, f) => rows.reduce((total, row) => total + BigInt(f(row.state)), 0n);
-  const active = mine.filter(row => phase(row, time) === 'Active' &&
+  const funded = mine.filter(row => phase(row, time) === 'Active' &&
     BigInt(row.locked) >= BigInt(row.state.terms.max_payout));
+  const paused = position ? funded.filter(row => BigInt(row.state.terms.trigger_price ?? 0) < 0n &&
+    row.market && !pairOnly(position, row.market)) : [];
+  const active = funded.filter(row => !paused.includes(row));
   return {
-    mine, active,
+    mine, active, paused,
     covered: sum(active, state => state.terms.max_payout),
     locked: sum(mine.filter(row => row.state.status[0] === 'Active'), state => state.terms.max_payout),
     premium: sum(mine.filter(row => row.state.provider), state => state.terms.premium),

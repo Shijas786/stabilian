@@ -172,6 +172,25 @@ test('only fully backed active policies count toward borrower coverage', () => {
   assert.equal(totals(rows, 'other', true, 101).premium, 0n);
 });
 
+test('mixed collateral pauses funded health coverage but leaves price coverage active', () => {
+  const market = deployment.markets.find(m => m.id === 'testnet-weth');
+  const health = vault('Active');
+  health.state.terms.trigger_price = '-11000000';
+  health.market = market;
+  const price = vault('Active');
+  price.state.terms.trigger_price = '1000000';
+  price.market = market;
+  const position = { reserves: [
+    { asset: market.collateral, b: 10000000n, d: 0n },
+    { asset: deployment.markets[0].collateral, b: 20000000n, d: 0n },
+    { asset: market.debt, b: 0n, d: 50000000n },
+  ] };
+  const summary = totals([health, price], 'owner', false, 100, position);
+  assert.deepEqual(summary.active, [price]);
+  assert.deepEqual(summary.paused, [health]);
+  assert.equal(summary.covered, 200n);
+});
+
 test('deadline and grace periods remain inclusive', () => {
   assert.equal(phase(vault('AwaitingFunding'), 50), 'Open');
   assert.equal(phase(vault('AwaitingFunding'), 51), 'Refundable');
