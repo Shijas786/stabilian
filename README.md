@@ -71,7 +71,7 @@ npm run registry
 
 This reads deployed Wasm, checks the recorded hashes and successful transaction ledgers, decodes payment references and queries each vault's final state and USDC balance. Historical balance deltas are assertions from the recorded run. The optional passkey check requires recent RPC history. Testnet resets and history retention can remove old data.
 
-Registry records: [guard](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-guard), [factory](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-factory), [policy](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-policy). Publication under `unverified` and byte-for-byte checks are **not** independent build verification. The [release workflow](.github/workflows/release.yml) requests Stellar Expert build attestations when the deployment manifest changes on `main`. `npm run registry -- --require-verified` fails unless the Registry reports verification for all three.
+Registry records: [guard](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-guard), [factory](https://stellar-registry-testnet.fly.dev/v1/contracts/unverified/stabilian-factory-v2), [policy](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-policy). Publication under `unverified` and byte-for-byte checks are **not** independent build verification. The [release workflow](.github/workflows/release.yml) requests Stellar Expert build attestations when the deployment manifest changes on `main`. `npm run registry -- --require-verified` fails unless the Registry reports verification for all three.
 
 ## Contracts and trust assumptions
 

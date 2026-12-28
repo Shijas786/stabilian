@@ -8,17 +8,21 @@ async function read(path) {
   return response.json();
 }
 
-await Promise.all(Object.entries(deployment.uploads).map(async ([name, { wasmHash }]) => {
-  const key = name === 'oracle_guard' ? 'guard' : name;
-  const path = `unverified/stabilian-${key}`;
-  const wasm = await read(`wasms/${path}`);
+await Promise.all(['factory', 'policy', 'oracle_guard'].map(async name => {
+  const { wasmHash } = deployment.uploads[name];
+  const deploymentKey = name === 'oracle_guard' ? 'guard' : name;
+  const wasmKey = name === 'oracle_guard' ? 'guard' : name;
+  const contractKey = name === 'oracle_guard' ? 'guard' : name === 'factory' ? 'factory-v2' : name;
+  const wasmPath = `unverified/stabilian-${wasmKey}`;
+  const contractPath = `unverified/stabilian-${contractKey}`;
+  const wasm = await read(`wasms/${wasmPath}`);
   assert.equal(wasm.wasm_hash, wasmHash);
   assert.equal(wasm.meta.source_repo, 'github:Shijas786/stabilian');
-  if (key !== 'policy') {
-    const contract = await read(`contracts/${path}`);
-    assert.equal(contract.contract_id, deployment.deployments[key].address);
+  if (wasmKey !== 'policy') {
+    const contract = await read(`contracts/${contractPath}`);
+    assert.equal(contract.contract_id, deployment.deployments[deploymentKey].address);
     assert.ok(contract.versions.some(version => version.wasm_hash === wasmHash));
   }
-  console.log(path, wasmHash, 'Registry verification:', wasm.verified);
-  if (process.argv.includes('--require-verified')) assert.ok(wasm.verified, `${key}: not verified`);
+  console.log(wasmPath, wasmHash, 'Registry verification:', wasm.verified);
+  if (process.argv.includes('--require-verified')) assert.ok(wasm.verified, `${wasmKey}: not verified`);
 }));
