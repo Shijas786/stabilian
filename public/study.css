@@ -39,6 +39,7 @@ a:hover,button:hover{color:var(--mark)}
 .mist{position:absolute;inset:-18%;background:url(mist.jpg) center/cover no-repeat}
 .ember{position:absolute;inset:0;background:url(ember.jpg) center/cover no-repeat;opacity:0}
 .tint{position:absolute;inset:0;background:#96b2b6;mix-blend-mode:color;opacity:.58}
+.simple-layers canvas,.simple-layers .tint{mix-blend-mode:normal}
 .backdrop:after{content:"";position:absolute;inset:0;background:url(grain.png) 0 0/256px 256px;opacity:.5}
 @media(max-width:860px){.mist{inset:-30%}}
 @media(max-width:700px){
