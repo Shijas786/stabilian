@@ -194,6 +194,11 @@ fn setup(price: i128) -> Setup {
 #[test]
 fn premium_and_payout_are_fully_collateralized() {
     let s = setup(75 * UNIT);
+    let (premium, collateral) = s.policy.payment_refs();
+    assert_eq!(premium.address(), s.policy.address);
+    assert_eq!(collateral.address(), s.policy.address);
+    assert_eq!(premium.id(), Some(1));
+    assert_eq!(collateral.id(), Some(2));
 
     s.policy.deposit_premium();
     assert_eq!(s.policy.get().status, PolicyStatus::AwaitingFunding);

@@ -1,0 +1,5 @@
+target
+contracts
+.github
+node_modules
+.env*

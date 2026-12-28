@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { StrKey } from '@stellar/stellar-sdk';
 import deployment from '../deployment.json' with { type: 'json' };
 import evidence from '../evidence.json' with { type: 'json' };
 import { balance, server, view } from './stellar.mjs';
@@ -40,6 +41,13 @@ for (const [row, status] of [
   [evidence.expiring, 'Expired'],
 ]) {
   const policy = await view(row.policy, 'get');
+  const references = await view(row.policy, 'payment_refs');
+  assert.deepEqual(references, row.references);
+  for (const [index, ref] of references.entries()) {
+    const raw = Buffer.from(StrKey.decodeMuxedContract(ref));
+    assert.equal(StrKey.encodeContract(raw.subarray(0, 32)), row.policy);
+    assert.equal(raw.readBigUInt64BE(32), BigInt(index + 1));
+  }
   assert.equal(policy.status[0], status);
   assert.equal(policy.provider, evidence.provider);
   assert.equal(policy.terms.borrower, evidence.borrower);
@@ -53,4 +61,19 @@ assert.equal(
   BigInt(evidence.expiring.providerAfter) - BigInt(evidence.expiring.providerFunded),
   BigInt(evidence.expiring.terms.payout),
 );
-console.log('Verified contract code, transaction inclusion and final vault states.');
+if (process.argv.includes('--passkey')) {
+  const record = JSON.parse(readFileSync('passkey-evidence.json', 'utf8'));
+  assert.equal(record.factory, evidence.factory);
+  for (const [step, hash] of Object.entries(record.transactions)) {
+    const tx = await server.getTransaction(hash);
+    assert.equal(tx.status, 'SUCCESS', step);
+    if (!['transfer', 'fund'].includes(step)) assert.ok(tx.feeBump, step);
+    console.log(step, `https://stellar.expert/explorer/testnet/tx/${hash}`);
+  }
+  const state = await view(record.vault, 'get');
+  assert.equal(state.terms.borrower, record.address);
+  assert.equal(state.status[0], 'Triggered');
+  assert.ok(BigInt(record.before) > BigInt(record.after));
+  assert.equal(await balance(record.vault), 0n);
+}
+console.log('Verified contract code, transaction inclusion, payment references and final vault states.');

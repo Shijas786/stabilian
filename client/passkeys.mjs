@@ -1,0 +1,38 @@
+import { Contract, Networks, contract, rpc, scValToNative } from '@stellar/stellar-sdk';
+import { SmartAccountKit, IndexedDBStorage } from 'smart-account-kit';
+import { accountWasmHash, rpcUrl, webauthnVerifierAddress } from './config.mjs';
+
+export function passkeys({ origin = location.origin, storage = new IndexedDBStorage(), webAuthn } = {}) {
+  const networkPassphrase = Networks.TESTNET;
+  const kit = new SmartAccountKit({
+    rpcUrl, networkPassphrase, accountWasmHash, webauthnVerifierAddress,
+    rpName: 'Stabilian', rpId: new URL(origin).hostname, storage, webAuthn,
+    relayerUrl: new URL('/api/relay', origin).href,
+  });
+  return {
+    async create(label) {
+      const result = await kit.createWallet('Stabilian', label, {
+        autoSubmit: true, authenticatorSelection: { residentKey: 'required' },
+      });
+      if (!result.submitResult?.success) throw new Error(result.submitResult?.error ?? 'Deployment failed');
+      return { address: result.contractId, hash: result.submitResult.hash };
+    },
+    async connect(prompt = false) {
+      const wallet = await kit.connectWallet(prompt ? { fresh: true } : undefined);
+      return wallet?.contractId ?? null;
+    },
+    disconnect: () => kit.disconnect(),
+    async invoke(contractId, method, ...args) {
+      const tx = await contract.AssembledTransaction.buildWithOp(
+        new Contract(contractId).call(method, ...args),
+        { contractId, method, networkPassphrase, rpcUrl, publicKey: kit.deployerPublicKey,
+          parseResultXdr: scValToNative },
+      );
+      const result = await kit.signAndSubmit(tx);
+      if (!result.success) throw new Error(result.error);
+      const receipt = await new rpc.Server(rpcUrl).pollTransaction(result.hash, { attempts: 40 });
+      if (receipt.status !== 'SUCCESS') throw new Error(`${result.hash}: ${receipt.status}`);
+      return { hash: result.hash, value: receipt.returnValue && scValToNative(receipt.returnValue) };
+    },
+  };
+}

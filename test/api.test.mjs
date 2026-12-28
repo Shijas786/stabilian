@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Address, Contract, xdr } from '@stellar/stellar-sdk';
+import { GET as policies } from '../api/policies.js';
+import { GET as position } from '../api/position.js';
+import { POST as relay } from '../api/relay.js';
+import deployment from '../deployment.json' with { type: 'json' };
+import { Invalid } from '../lib/http.mjs';
+import { validate } from '../lib/sponsor.mjs';
+import { addr, i128, pool, struct, u32, usdc, vec, xlm } from '../scripts/stellar.mjs';
+
+const user = deployment.deployer;
+const factory = deployment.deployments.factory.address;
+const contract = deployment.deployments.guard.address;
+const invoke = (id, method, ...args) =>
+  new Contract(id).call(method, ...args).body.invokeHostFunctionOp.hostFunction;
+const encode = obj => obj.toXdr('base64');
+const authorize = (host, source = false) => encode(new xdr.SorobanAuthorizationEntry({
+  credentials: source ? xdr.SorobanCredentials.sorobanCredentialsSourceAccount() :
+    xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
+      address: new Address(user).toScAddress(), nonce: 1n, signatureExpirationLedger: 123,
+      signature: vec(u32(1)),
+    })),
+  rootInvocation: new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(host.invokeContract),
+    subInvocations: [],
+  }),
+}));
+
+test('API rejects malformed addresses, cursors and relay payloads before RPC', async () => {
+  for (const address of ['', 'not-an-address', user.slice(1)]) {
+    assert.equal((await position(new Request(`https://example.org/?address=${address}`))).status, 400);
+  }
+  for (const before of ['0', '-1', '2e4', '', '1.5', '1'.repeat(21)]) {
+    assert.equal((await policies(new Request(`https://example.org/?before=${before}`))).status, 400);
+  }
+  for (const body of ['null', '{', '{}', 'x'.repeat(60001), '{"func":"!","auth":[]}']) {
+    assert.equal((await relay(new Request('https://example.org/', { method: 'POST', body }))).status, 400);
+  }
+});
+
+test('rejects mismatched authorization, source credentials and admin or transfer calls', async () => {
+  const signed = invoke(contract, 'settle');
+  for (const host of [invoke(factory, 'publish_policy_code'), invoke(usdc, 'transfer'), invoke(contract, 'get')]) {
+    await assert.rejects(validate({ func: encode(host), auth: [authorize(host)] }), Invalid);
+  }
+  await assert.rejects(validate({ func: encode(signed), auth: [authorize(signed, true)] }), Invalid);
+  await assert.rejects(validate({ func: encode(invoke(contract, 'deposit_premium')), auth: [authorize(signed)] }), Invalid);
+  await assert.rejects(validate({ func: encode(signed), auth: [] }), Invalid);
+});
+
+test('sponsors only approved Blend assets, requests and recipients', async () => {
+  const submit = (asset, type, amount = 1n, recipient = user) => {
+    const host = invoke(pool, 'submit', addr(user), addr(user), addr(recipient),
+      vec(struct({ address: addr(asset), amount: i128(amount), request_type: u32(type) })));
+    return validate({ func: encode(host), auth: [authorize(host)] });
+  };
+  await submit(xlm, 2);
+  await submit(usdc, 4);
+  await submit(usdc, 5);
+  for (const args of [[xlm, 4], [usdc, 2], [usdc, 9], [usdc, 4, 0n], [usdc, 4, 1n, contract]]) {
+    await assert.rejects(submit(...args), Invalid);
+  }
+});
+
+test('permissionless expiry requires the correct owner, tag and policy bytecode', async () => {
+  const payload = { func: encode(invoke(contract, 'expire')), auth: [] };
+  const expected = deployment.uploads.policy.wasmHash;
+  const rpc = (owner = factory, tag = 'policy-v1', hash = expected) => ({
+    getContractInstance: async () => ({ executable: { type: 'contractExecutableExternalRef',
+      externalRef: { executableOwner: new Address(owner).toScAddress(), tag } } }),
+    getExternalRefWasmHash: async () => Buffer.from(hash, 'hex'),
+  });
+  await validate(payload, rpc());
+  for (const server of [rpc(contract), rpc(factory, 'policy-v2'), rpc(factory, 'policy-v1', '00'),
+    { getContractInstance: async () => ({ executable: { type: 'contractExecutableWasm' } }) }]) {
+    await assert.rejects(validate(payload, server), Invalid);
+  }
+});
