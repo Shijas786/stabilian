@@ -14,14 +14,14 @@
       "wasmHash": "c8fad4a91a41a64c5f38a64c2bd9c89a78c896aa8ef60f4c7a6662436fa2f937"
     },
     "policy": {
-      "hash": "adbd51ba5ea81ef3b71e54851d39bc2b2a88fce8c7d8cf84780ffc5ea5fb344e",
-      "ledger": 6487435,
+      "hash": "2b934d643219247ae41ef2be0ba1bdd710c39112a0a4d44c4bd1317b924b0fff",
+      "ledger": 6488290,
       "wasmHash": "f4cfb4d31b6e560f94d9a2bed59dac87ac9f66289fd3dd4d60d78fa137fac079"
     },
     "factory": {
-      "hash": "c0b7a5e9b2f9b47e1a38c5d21778def34cbc7d3306dca61a236c4854e28063f1",
-      "ledger": 6487436,
-      "wasmHash": "d9dd9324e9e0d21065cdf9dddd4ab30e2ca41d7f3f6789a494acf42dad037d1b"
+      "hash": "b726b52e2e3eb353f4d96de9386f9c128db204d0f37b8b786b139a8ab42e8730",
+      "ledger": 6488291,
+      "wasmHash": "b1cfdb77ae6b1daaf03a29f1ed664c7a7b08f88d56723718f70a8673c35c063a"
     }
   },
   "deployments": {
@@ -36,9 +36,9 @@
       "address": "CDYVXWC4XLMBR65WDZ2TJCXIMNMXHHLNMEL7FRMH7OCNQTEHM5HLCOKR"
     },
     "factory": {
-      "hash": "c868370671c971de84ea74be3f900cf1d4c8666823206c42cafdf8627d3b7679",
-      "ledger": 6487437,
-      "address": "CB6YN5MJ53SMJ7XCLOE7H2LFRBVCGYXFWPDUXJTA54YT65L5U6QITRWX"
+      "hash": "f44aac850d23f5a0e122b808aab9efc2824ea6f1fb8cae2fd4d1ee1f4d1345ae",
+      "ledger": 6488292,
+      "address": "CB7KAZCYHDAGBZQM3WWPKFB4BQ22DFOFGR3LYFSIWQ5KTXCQXOFKSLRH"
     }
   }
 }

@@ -36,40 +36,39 @@ fn factory(env: &Env) -> PolicyFactoryContractClient<'_> {
 }
 
 #[test]
-fn new_vault_code_waits_until_existing_vaults_have_closed() {
+fn published_code_applies_to_new_vaults_and_never_replaces_a_used_tag() {
     let env = Env::default();
     let factory = factory(&env);
-    let code = code(&env, &[0, 1, 0]);
+    let first = String::from_str(&env, "policy-v1");
+    let second = String::from_str(&env, "policy-v2");
+    let old = code(&env, &[]);
+    let new = code(&env, &[0, 1, 0]);
 
     assert_eq!(
-        factory.try_publish_policy_code(),
-        Err(Ok(FactoryError::NothingPending))
+        factory.try_publish_policy_code(&first, &new),
+        Err(Ok(FactoryError::TagInUse))
     );
-    factory.propose_policy_code(&code);
-    let effective_at = 1_000_000 + 30 * 86_400;
-    assert_eq!(
-        factory.pending_policy_code(),
-        Some((code.clone(), effective_at))
-    );
+    assert_eq!(factory.policy_tag(), first);
 
-    env.ledger().set_timestamp(effective_at - 1);
+    factory.publish_policy_code(&second, &new);
+    assert_eq!(factory.policy_tag(), second);
+    env.as_contract(&factory.address, || {
+        assert_eq!(env.executable_refs().get(&first), Some(old.clone()));
+        assert_eq!(env.executable_refs().get(&second), Some(new));
+    });
     assert_eq!(
-        factory.try_publish_policy_code(),
-        Err(Ok(FactoryError::TooEarly))
+        factory.try_publish_policy_code(&first, &old),
+        Err(Ok(FactoryError::TagInUse))
     );
-    env.ledger().set_timestamp(effective_at);
-    factory.publish_policy_code();
-    assert_eq!(factory.pending_policy_code(), None);
 }
 
 #[test]
-fn a_proposal_can_be_withdrawn_before_it_applies() {
+fn only_the_admin_can_publish_code() {
     let env = Env::default();
     let factory = factory(&env);
-    factory.propose_policy_code(&code(&env, &[0, 1, 0]));
-    factory.withdraw_policy_code();
-    assert_eq!(
-        factory.try_publish_policy_code(),
-        Err(Ok(FactoryError::NothingPending))
-    );
+    let new = code(&env, &[0, 1, 0]);
+    env.set_auths(&[]);
+    assert!(factory
+        .try_publish_policy_code(&String::from_str(&env, "policy-v2"), &new)
+        .is_err());
 }
