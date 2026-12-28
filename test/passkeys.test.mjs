@@ -16,17 +16,25 @@ test('NFC writes only the canonical vault URL and fails safely without a reader'
   assert.deepEqual(writes, [{ records: [{ recordType: 'url', data: url }] }]);
 });
 
-test('registration requires a discoverable credential for sign-in after disconnect', async () => {
+test('discoverable registration keeps long localized display names out of the user handle', async () => {
+  const handles = new Set();
   const wallet = passkeys({
     origin: 'https://example.org', storage: new MemoryStorage(),
     webAuthn: {
       async startRegistration({ optionsJSON }) {
         assert.equal(optionsJSON.authenticatorSelection.residentKey, 'required');
+        const { id, displayName } = optionsJSON.user;
+        assert.match(displayName, /^(Borrower|Provider)/);
+        assert.equal(Buffer.from(id, 'base64url').length, 32);
+        handles.add(id);
         throw new Error('registration requested');
       },
     },
   });
-  await assert.rejects(wallet.create('Borrower'), /registration requested/);
+  for (const label of ['Borrower', 'Provider', 'Borrower · 12/28/2026, 5:19:26 PM', 'Provider · ഡിസംബർ 28, 2026, 5:19:26 PM']) {
+    await assert.rejects(wallet.create(label), /registration requested/);
+  }
+  assert.equal(handles.size, 4);
 });
 
 test('explicit sign-in prompts without consulting the cached session', async () => {

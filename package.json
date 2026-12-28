@@ -15,6 +15,7 @@
     "e2e:offline": "node scripts/offline-e2e.mjs"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "13.3.0",
     "@stellar/stellar-sdk": "17.5.0",
     "@vercel/blob": "2.9.0",
     "@vercel/queue": "0.12.1",

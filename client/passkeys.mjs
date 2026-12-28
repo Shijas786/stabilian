@@ -1,13 +1,27 @@
 import { Contract, Networks, contract, rpc, scValToNative } from '@stellar/stellar-sdk';
 import { SmartAccountKit, IndexedDBStorage } from 'smart-account-kit';
+import { bufferToBase64URLString, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { accountWasmHash, rpcUrl, webauthnVerifierAddress } from './config.mjs';
 import { settlement, unsignedEntry } from './settlement.mjs';
 
-export function passkeys({ origin = location.origin, storage = new IndexedDBStorage(), webAuthn } = {}) {
+const browser = { startRegistration, startAuthentication };
+
+export function passkeys({ origin = location.origin, storage = new IndexedDBStorage(), webAuthn = browser } = {}) {
   const networkPassphrase = Networks.TESTNET;
   const kit = new SmartAccountKit({
     rpcUrl, networkPassphrase, accountWasmHash, webauthnVerifierAddress,
-    rpName: 'Stabilian', rpId: new URL(origin).hostname, storage, webAuthn,
+    rpName: 'Stabilian', rpId: new URL(origin).hostname, storage,
+    webAuthn: {
+      startAuthentication: options => webAuthn.startAuthentication(options),
+      startRegistration(options) {
+        // WebAuthn user handles are opaque, at most 64 bytes, independent of display names.
+        const id = bufferToBase64URLString(crypto.getRandomValues(new Uint8Array(32)).buffer);
+        const { optionsJSON } = options;
+        return webAuthn.startRegistration({
+          ...options, optionsJSON: { ...optionsJSON, user: { ...optionsJSON.user, id } },
+        });
+      },
+    },
     relayerUrl: new URL('/api/relay', origin).href,
   });
   return {
