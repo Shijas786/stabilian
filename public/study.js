@@ -200,7 +200,8 @@ function updateMotionButton(){
  if(!motion)return
  motion.hidden=!system.matches
  document.body.classList.toggle('still',still)
- motion.textContent=motion.title=still?'Play motion':'Pause motion'
+ motion.textContent=''
+ motion.title=motion.ariaLabel=still?'Play animation':'Pause animation'
 }
 function setStill(value){
  halt()
