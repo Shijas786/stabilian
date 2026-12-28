@@ -7,8 +7,6 @@ const text = (id, value) => { $(id).textContent = value; };
 const count = (n, label) => `${n} ${label}${n === 1 ? '' : 's'}`;
 const usd = value => value == null ? 'Unavailable' : `${number(value)} USDC`;
 const percent = (a, b) => b ? `${Number(a * 1000n / b) / 10}%` : '0%';
-const quote = (raw, places) => raw == null ? 'Unavailable' :
-  `$${number(raw, places, Number(raw) < 10 ** (places - 3) ? places : 4)}`;
 
 function metrics(side, title, entries) {
   text(`${side}Title`, title);
@@ -66,9 +64,9 @@ function setChart(p, blend, plan, drop) {
   chart.classList.toggle('projected', drop > 0);
   chart.classList.toggle('clustered', Math.abs(today - limit) * scale < 38);
   chart.classList.toggle('at-risk', current < limit);
-  text('threshold', quote(p.xlmThreshold, p.decimals));
-  text('price', quote(p.market?.price, p.market?.decimals));
-  text('blendPrice', quote(blend, p.decimals));
+  text('threshold', price(p.xlmThreshold, p.decimals));
+  text('price', price(p.market?.price, p.market?.decimals));
+  text('blendPrice', price(blend, p.decimals));
   $('projection').hidden = !drop;
   text('projection', `Projected price · ${price(plan.stressedBlendPrice, p.decimals)}`);
   text('percent', `${drop}%`);
