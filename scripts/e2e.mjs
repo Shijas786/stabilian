@@ -1,0 +1,132 @@
+import { randomBytes } from 'node:crypto';
+import { strict as assert } from 'node:assert';
+import { setTimeout as delay } from 'node:timers/promises';
+import deployment from '../deployment.json' with { type: 'json' };
+import {
+  addr,
+  balance,
+  bytes,
+  i128,
+  invoke,
+  market,
+  pool,
+  roles,
+  server,
+  struct,
+  sym,
+  u32,
+  u64,
+  unit,
+  usdc,
+  vec,
+  view,
+  write,
+  xlm,
+} from './stellar.mjs';
+
+const { deployments } = deployment;
+const { borrower, provider } = roles();
+const owner = borrower.publicKey();
+const seller = provider.publicKey();
+const guard = deployments.guard.address;
+const factory = deployments.factory.address;
+const request = (asset, kind, amount) =>
+  struct({ address: addr(asset), request_type: u32(kind), amount: i128(amount) });
+const result = { factory, guard, borrower: owner, provider: seller, transactions: {} };
+const save = () => write('evidence.json', result);
+async function act(label, signer, id, method, ...args) {
+  const tx = await invoke(signer, id, method, ...args);
+  result.transactions[label] = { contract: id, method, ...tx };
+  save();
+  return tx.value;
+}
+
+const position = () => view(pool, 'get_positions', addr(owner));
+const index = (await view(pool, 'get_reserve', addr(usdc))).config.index;
+const debt = async () => (await position()).liabilities[index] || 0n;
+const now = () => Math.floor(Date.now() / 1000);
+const premium = unit;
+const payout = 20n * unit;
+
+const price = await view(guard, 'price', sym('XLM'));
+result.initialPrice = price;
+const strictGuard = deployments.strictGuard.address;
+await assert.rejects(view(strictGuard, 'price', sym('XLM')), (error) => {
+  result.staleCheck = { strictGuard, reason: error.message };
+  return error.message.includes('Error(Contract, #5)');
+});
+result.staleCheck.ledger = (await server.getLatestLedger()).sequence;
+if ((await debt()) === 0n) {
+  result.opening = { xlm: 1000n * unit, borrow: 60n * unit };
+  await act(
+    'open',
+    borrower,
+    pool,
+    'submit',
+    addr(owner),
+    addr(owner),
+    addr(owner),
+    vec(request(xlm, 2, result.opening.xlm), request(usdc, 4, result.opening.borrow)),
+  );
+}
+result.initialPosition = await position();
+assert.ok((await debt()) > 0n);
+
+async function fund(label, trigger, seconds) {
+  const start = now();
+  const terms = { trigger, premium, payout, deadline: start + 60, expiry: start + seconds, grace: 10 };
+  result[label] = { terms };
+  const policy = await act(
+    `${label}Create`,
+    borrower,
+    factory,
+    'create_policy',
+    bytes(randomBytes(32)),
+    struct({
+      borrower: addr(owner),
+      market: market(guard),
+      trigger_price: i128(trigger),
+      premium: i128(premium),
+      max_payout: i128(payout),
+      funding_deadline: u64(terms.deadline),
+      expires_at: u64(terms.expiry),
+      expiry_grace_period: u64(terms.grace),
+    }),
+  );
+  console.log(label, policy);
+  const providerBefore = await balance(seller);
+  await act(`${label}Deposit`, borrower, policy, 'deposit_premium');
+  assert.equal(await balance(policy), premium);
+  await act(`${label}Fund`, provider, policy, 'fund', addr(seller));
+  const collateral = await balance(policy);
+  assert.equal(collateral, payout);
+  const providerFunded = await balance(seller);
+  assert.equal(providerFunded, providerBefore + premium - payout);
+  Object.assign(result[label], { policy, providerBefore, providerFunded, collateral });
+  save();
+  return policy;
+}
+
+// Deliberately in the money: this exercises a live trigger without manufacturing a price crash.
+const triggered = await fund('triggered', (price * 105n) / 100n, 600);
+const before = await debt();
+await act('settle', borrower, triggered, 'settle');
+const after = await debt();
+const settled = await view(triggered, 'get');
+assert.ok(after < before);
+assert.equal(settled.repaid, payout);
+assert.equal(await balance(triggered), 0n);
+Object.assign(result.triggered, { before, after, settled });
+save();
+console.log('Blend debt shares', before, '->', after);
+const expiring = await fund('expiring', price / 2n, 75);
+await assert.rejects(view(expiring, 'settle'), /Error\(Contract, #8\)/);
+const { expiry, grace } = result.expiring.terms;
+await delay(Math.max(0, expiry + grace + 8 - now()) * 1000);
+await act('expire', provider, expiring, 'expire');
+result.expiring.providerAfter = await balance(seller);
+assert.equal(result.expiring.providerAfter, result.expiring.providerFunded + payout);
+assert.equal(await balance(expiring), 0n);
+result.expiring.final = await view(expiring, 'get');
+save();
+console.log('Repayment and provider refund verified.');
