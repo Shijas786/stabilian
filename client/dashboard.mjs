@@ -1,6 +1,7 @@
 import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
 import { amount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
 import { renderOverview } from './overview.mjs';
+import { snapshotPlan } from '../lib/plan.mjs';
 import { renderVaults } from './vaults.mjs';
 import { passkeys } from './passkeys.mjs';
 import { openLoan, createPolicy, claim, rebalance } from './position.mjs';
@@ -238,30 +239,24 @@ async function refresh() {
   }
 }
 
-$('stress').onsubmit = async event => {
+$('stress').onsubmit = event => {
   event.preventDefault();
-  const view = snapshot;
-  if (!view) return;
-  const form = event.target;
-  const submit = form.querySelector('button');
-  const input = new FormData(form);
-  submit.disabled = true;
-  text('plan', 'Calculating…');
+  if (!snapshot) return;
+  const { position } = snapshot;
+  const { decimals } = position;
   try {
-    const { drop, target, payout } = Object.fromEntries(input);
-    const query = new URLSearchParams({ address: view.address, dropBps: Math.round(+drop * 100),
-      targetBps: Math.round(+target * 10000), payout: amount(payout, true) });
-    const { plan, decimals } = await api(`position?${query}`);
-    if (view !== snapshot || [...input].some(([k,v]) => form.elements[k].value !== v)) return;
+    const { drop, target, payout } = Object.fromEntries(new FormData(event.target));
+    const plan = snapshotPlan(position, {
+      dropBps: BigInt(Math.round(+drop * 100)),
+      targetBps: BigInt(Math.round(+target * 10000)), payout: amount(payout, true),
+    });
     if (!plan) return text('plan', 'A Blend loan with XLM collateral and USDC debt is required.');
-    text('plan', `At a ${drop}% drop: health ${number(plan.stressedHealth, decimals, 4)} → ${number(plan.afterHealth, decimals, 4)} after ${number(plan.payout)} USDC. To reach ${target} without a payout, either repay ${number(plan.repayUsdc)} USDC or add ${number(plan.addXlm)} XLM.`);
+    text('plan', `Ledger ${position.ledgers[1]} · At a ${drop}% drop ($${number(plan.stressedBlendPrice, decimals, decimals)} per XLM): health ${number(plan.stressedHealth, decimals, 4)} → ${number(plan.afterHealth, decimals, 4)} after ${number(plan.payout)} USDC. To reach ${target} without a payout, either repay ${number(plan.repayUsdc)} USDC or add ${number(plan.addXlm)} XLM.`);
     if (signer) for (const [key, label] of [['repayUsdc', 'Review repayment'], ['addXlm', 'Review top-up']]) {
-      if (+plan[key] > 0) $('plan').append(button(label, () => adjust(key, plan[key])));
+      if (plan[key] > 0n) $('plan').append(button(label, () => adjust(key, plan[key])));
     }
   } catch (e) {
-    if (view === snapshot) text('plan', e.message);
-  } finally {
-    submit.disabled = false;
+    text('plan', e.message);
   }
 };
 $('stress').oninput = () => text('plan', '');
