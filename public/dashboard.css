@@ -210,9 +210,15 @@ main:not(.loading) .columns{animation-delay:.08s}
   #capital .row>div{max-width:47%;overflow-wrap:anywhere}
   #capital b{font-size:1.18em}
 }
-/* Separate labels when the price approaches the liquidation marker. */
-.clustered .legend .limit{left:0}
-.clustered .legend .current{left:auto;right:0;text-align:right}
+/* Keep the upper labels in marker order when space is tight. */
+.legend{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:start}
+.clustered .legend :is(.limit,.current){position:static}
+@media(max-width:650px){
+  .legend :is(.limit,.current){position:static}
+}
+.below-limit .legend{flex-direction:row-reverse}
+.legend .current,.below-limit .legend .limit{text-align:right}
+.below-limit .legend .current{text-align:left}
 @media(max-width:390px){
   .word{font-size:1.13em}
   #connect,.slider{font-size:12px}

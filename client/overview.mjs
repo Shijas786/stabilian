@@ -63,6 +63,7 @@ function setChart(p, blend, plan, drop) {
   chart.classList.toggle('no-feed', !p.market);
   chart.classList.toggle('projected', drop > 0);
   chart.classList.toggle('clustered', Math.abs(today - limit) * scale < 38);
+  chart.classList.toggle('below-limit', today < limit);
   chart.classList.toggle('at-risk', current < limit);
   text('threshold', price(p.xlmThreshold, p.decimals));
   text('price', price(p.market?.price, p.market?.decimals));
