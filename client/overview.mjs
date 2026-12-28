@@ -74,11 +74,11 @@ function setChart(p, blend, plan, drop) {
 }
 
 function headline(p, blend, plan, drop) {
+  if (p.liquidatable && (!plan || !drop)) return 'This loan is at risk\nof liquidation';
   if (!BigInt(p.usdcDebt)) return 'No USDC debt\non Blend';
   if (!plan) return 'Your Blend position';
   if (drop) return plan.stressedBlendPrice < BigInt(p.xlmThreshold) ?
     `At a ${drop}% drop,\nthis loan is at risk` : `At a ${drop}% drop,\nhealth is ${number(plan.stressedHealth, p.decimals, 3)}`;
-  if (p.liquidatable) return 'This loan is at risk\nof liquidation';
   if (!BigInt(p.xlmThreshold)) return 'Other collateral\ncovers this loan';
   const buffer = percent(blend - BigInt(p.xlmThreshold), blend);
   return buffer === '0%' ? 'XLM is near the\nliquidation threshold' : `XLM can fall ${buffer}\nbefore liquidation`;
