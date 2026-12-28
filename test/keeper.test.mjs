@@ -2,10 +2,44 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { authorizeEntry, Keypair, Networks } from '@stellar/stellar-sdk';
 import { settlement, unsignedEntry } from '../client/settlement.mjs';
-import { action, checkApproval, watchKey } from '../lib/keeper.mjs';
+import { action, checkApproval, continuation, watchKey } from '../lib/keeper.mjs';
 import { Invalid } from '../lib/http.mjs';
 import { pool, usdc } from '../scripts/stellar.mjs';
 import { POST } from '../api/watch.js';
+
+test('rotation keeps signed coverage, deduplicates retries and never renews the deadline', () => {
+  const message = { vault: pool, approval: 'standard', auctionApproval: 'auction' };
+  const meta = { deliveryCount: 24, messageId: 'id', expiresAt: new Date(500000) };
+  assert.equal(continuation(message, { ...meta, deliveryCount: 23 }, 0), null);
+  const next = continuation(message, meta, 100000);
+  assert.deepEqual(next.message, { ...message, until: 500000 });
+  assert.equal(next.options.retentionSeconds, 400);
+  assert.equal(continuation(message, meta, 110000).options.idempotencyKey, next.options.idempotencyKey);
+  meta.expiresAt = new Date(600000);
+  assert.equal(continuation(next.message, meta, 300000).options.retentionSeconds, 200);
+  assert.equal(continuation(next.message, meta, 381000), null);
+});
+
+test('health uses live eligibility through expiry only, then refunds even with expired auth', () => {
+  const policy = { status: ['Active'], terms: { expires_at: 100n, expiry_grace_period: 10n, trigger_price: -11000000n } };
+  const run = (health, closeTime, sequence = 19) => action(policy, { sequence, closeTime }, [health, 99n], 20);
+  assert.equal(run(11000000n, 100), 'settle');
+  assert.equal(run(11000001n, 100), 'wait');
+  assert.equal(run(null, 100), 'wait');
+  assert.equal(run(10000000n, 101), 'wait');
+  assert.equal(run(null, 111, 21), 'expire');
+});
+
+test('authorization accepts six days with signing slack but rejects longer grants', async () => {
+  const key = Keypair.random();
+  const borrower = key.publicKey();
+  const terms = { borrower, max_payout: 100n };
+  const expiration = 120 + 6 * 86400 + 120;
+  const entry = unsignedEntry(borrower, settlement(pool, borrower, 100n), expiration);
+  const encoded = (await authorizeEntry(entry, key, expiration, Networks.TESTNET)).toXdr('base64');
+  assert.equal(await checkApproval(encoded, pool, terms, 120), expiration);
+  await assert.rejects(checkApproval(encoded, pool, terms, 119), Invalid);
+});
 
 test('advance authorization binds network, borrower, vault, payout, ledger and auction batch', async () => {
   const key = Keypair.random();

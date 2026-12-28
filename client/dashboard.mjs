@@ -2,10 +2,38 @@ import { $, api, button, close, details, el, explorer, fields, link, run, show }
 import { amount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
 import { renderOverview } from './overview.mjs';
 import { snapshotPlan } from '../lib/plan.mjs';
+import { preview } from '../lib/underwriting.mjs';
+import { healthNotice, riskRows, triggerLabel } from './offer.mjs';
 import { renderVaults } from './vaults.mjs';
 import { passkeys } from './passkeys.mjs';
 import { openLoan, createPolicy, claim, rebalance } from './position.mjs';
 import evidence from '../offline-evidence.json' with { type: 'json' };
+import crash from '../crash-evidence.json' with { type: 'json' };
+
+$('compare').onclick = () => {
+  const [before, after] = crash.receipt;
+  const { initial, final, transactions } = crash;
+  const tx = (name, label) => link(`${label} ↗`, `${explorer}/tx/${transactions[name].hash}`);
+  show('Two loans, one price drop',
+    el('p', 'Same Blend pool code, isolated on testnet with a controlled oracle. Both loans entered auction. The borrower signed the rescue before a liquidator filled the other auction.'),
+    details([
+      ['XLM price', `$${number(initial.protected.price)} → $${number(before.xlm)}`],
+      ['Starting health', number(initial.protected.healthFactor)],
+      ['Protected · debt', `${number(before.debt)} → ${number(after.debt)} USDC`],
+      ['Health at payout', `${number(before.health)} → ${number(after.health)}`],
+      ['XLM retained', `${number(final.protected.xlmCollateral)} of ${number(initial.protected.xlmCollateral)}`],
+      ['Control · debt', `${number(crash.stressed.control.usdcDebt)} → ${number(final.control.usdcDebt)} USDC`],
+      ['Control · health', `${number(crash.stressed.control.healthFactor)} → ${number(final.control.healthFactor)}`],
+      ['Control · XLM retained', `${number(final.control.xlmCollateral)} of ${number(initial.control.xlmCollateral)}`],
+    ]),
+    el('p', 'The partial fill moved debt and collateral to the liquidator. This does not guarantee protection in a live market.'),
+    ...[['crash', 'Oracle change'], ['protectedAuction', 'Protected auction'], ['rescue', 'Vault repayment'],
+      ['controlAuction', 'Control auction'], ['liquidation', 'Partial liquidation']].map(([name, label]) => {
+      const row = el('p');
+      row.append(tx(name, label));
+      return row;
+    }));
+};
 
 let wallet, signer, watched, snapshot, generation = 0, pages = 2;
 const providerMode = () => location.hash === '#provider';
@@ -106,18 +134,27 @@ function loan() {
 }
 
 function requestPolicy() {
+  show('Choose a trigger', el('p', 'The provider reviews this trigger before locking USDC.'),
+    button('Blend loan health', () => policyForm(true), 'primary'),
+    button('XLM price feed', () => policyForm(false)));
+}
+
+function policyForm(health) {
   const { position, funds } = snapshot;
-  if (!position.market) return show('Price unavailable', el('p', 'Refresh when both feeds are available.'));
-  const trigger = BigInt(position.market.price) * 90n / 100n;
-  fields('Request protection', `Feed $${number(position.market.price)} per XLM. Borrowed ${number(position.usdcDebt)} USDC.`,
+  if (!health && !position.market) return show('Price unavailable', el('p', 'Refresh when both feeds are available.'));
+  const trigger = health ? '1.1' : String(Number(BigInt(position.market.price) * 90n / 100n) / 1e7);
+  const source = health ? `Blend health ${number(position.healthFactor, position.decimals)}` : `Feed $${number(position.market.price)} per XLM`;
+  fields('Request protection', `${source}. Borrowed ${number(position.usdcDebt)} USDC. Up to six days including grace.`,
     [['payout', 'Maximum payout · USDC', '2'], ['premium', 'Premium · USDC', '0.1'],
-      ['trigger', 'Trigger · USD per XLM', number(trigger)], ['minutes', 'Duration · minutes', '60', 'numeric']],
+      ['trigger', health ? 'Trigger · Blend health' : 'Trigger · USD per XLM', trigger], ['minutes', 'Duration · minutes', '60', 'numeric']],
     input => {
-      const terms = policyTerms(input, position, funds.usdc);
+      const terms = policyTerms({ ...input, health }, position, funds.usdc);
+      const plan = preview(position, terms.trigger, terms.payout, terms.expiry);
       review('Create policy', [['Payout limit · USDC', number(terms.payout)], ['Premium · USDC', number(terms.premium)],
-        ['Trigger ≤ USD', number(terms.trigger)], ['Fund by', new Date(terms.deadline * 1000).toLocaleString()],
+        ['Trigger', triggerLabel(terms.trigger)], ...riskRows(plan, terms.premium, terms.payout),
+        ['Fund by', new Date(terms.deadline * 1000).toLocaleString()],
         ['Expiry', new Date(terms.expiry * 1000).toLocaleString()], ['Grace', '2 minutes']],
-      'This creates a vault only. Deposit the premium next. Protection requires a separate provider and does not guarantee liquidation prevention.',
+      `${health ? healthNotice : 'Blend and guard prices may diverge.'} Deposit the premium next. Protection requires a separate provider and does not guarantee liquidation prevention.`,
       (w, owner) => createPolicy(w, owner, terms), 'Vault created. Open the newest policy below to deposit your premium.');
     });
 }

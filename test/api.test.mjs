@@ -100,7 +100,7 @@ test('sponsors only approved Blend assets, requests and recipients', async () =>
   }
 });
 
-test('permissionless expiry requires the correct owner, tag and policy bytecode', async () => {
+test('expiry and health funding check the vault code and signed funding limits', async () => {
   const payload = { func: encode(invoke(contract, 'expire')), auth: [] };
   const expected = deployment.uploads.policy.wasmHash;
   const rpc = (owner = factory, tag = 'policy-v1', hash = expected) => ({
@@ -109,6 +109,14 @@ test('permissionless expiry requires the correct owner, tag and policy bytecode'
     getExternalRefWasmHash: async () => Buffer.from(hash, 'hex'),
   });
   await validate(payload, rpc());
+  const fund = (provider, trigger, floor) => {
+    const host = invoke(contract, 'fund_health', addr(provider), i128(trigger), i128(floor));
+    return validate({ func: encode(host), auth: [authorize(host)] }, rpc());
+  };
+  await fund(user, 11000000n, 12000000n);
+  await assert.rejects(fund(contract, 11000000n, 12000000n), Invalid);
+  await assert.rejects(fund(user, 11000000n, 11000000n), Invalid);
+  await assert.rejects(fund(user, 10000000n, 12000000n), Invalid);
   for (const server of [rpc(contract), rpc(factory, 'policy-v2'), rpc(factory, 'policy-v1', '00'),
     { getContractInstance: async () => ({ executable: { type: 'contractExecutableWasm' } }) }]) {
     await assert.rejects(validate(payload, server), Invalid);

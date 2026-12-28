@@ -1,5 +1,6 @@
 import deployment from '../deployment.json' with { type: 'json' };
 import { snapshotPlan } from '../lib/plan.mjs';
+import { triggerLabel } from './offer.mjs';
 import { $, el } from './dialog.mjs';
 import { date, number, phase, price, totals } from './portfolio.mjs';
 
@@ -99,9 +100,9 @@ function renderBorrower({ position: p, partial }, totals, { request, browse }) {
     action('Protection funded', 'Review each vault to enable offline repayment. Debt changes can invalidate an approval.', 'Review vaults', () => browse('owner'));
   } else {
     action(partial ? 'No cover in loaded vaults' : 'This loan is not covered',
-      'Choose a trigger price and pay a premium. Protection starts only when a provider locks the payout.', 'Request protection', request);
+      'Choose a Blend health or price trigger. Protection starts only when a provider locks the payout.', 'Request protection', request);
   }
-  const trigger = active.length === 1 ? ` · Policy trigger ${price(active[0].state.terms.trigger_price)}` : '';
+  const trigger = active.length === 1 ? ` · ${triggerLabel(active[0].state.terms.trigger_price)}` : '';
   $('freshness').append(`${!supported && p.market ? ` · ${price(p.market.price)}` : ''}${trigger} · Repaid ${usd(repaid)}`);
 
   return drop => {

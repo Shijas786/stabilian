@@ -2,15 +2,7 @@ import { drawingSize } from './resolution.js'
 const $=q=>document.querySelector(q)
 const cv=$('canvas'),ctx=cv.getContext('2d'),system=matchMedia('(prefers-reduced-motion:reduce)')
 let W,H,L,X,Y,frame=0,clock=0,prev=0
-const motionKey='shield.study.motion'
-function initialStill(){
- try{
-  const choice=sessionStorage.getItem(motionKey)
-  if(choice!==null)return choice==='paused'
- }catch{}
- return system.matches
-}
-let still=initialStill()
+let still=system.matches
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const part=(p,a,b)=>ease((p-a)/(b-a))
@@ -176,15 +168,13 @@ function draw(now){
  if(!still)request()
 }
 function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)}
-function motion(value){
+system.addEventListener('change',e=>{
+ halt()
  painted=undefined
- still=value
+ still=e.matches
  if(reduced)resize()
- document.body.classList.toggle('still',still)
- $('.motion').textContent=still?'Play motion':'Pause motion'
- $('.motion').title=$('.motion').textContent
  request()
-}
+})
 let travel
 function halt(){cancelAnimationFrame(travel)}
 function goTo(n){
@@ -208,15 +198,6 @@ addEventListener('keydown',e=>{
  e.preventDefault()
  goTo(Math.max(0,Math.min(last,current+dir)))
 })
-$('.motion').onclick=()=>{
- halt()
- motion(!still)
- try{sessionStorage.setItem(motionKey,still?'paused':'playing')}catch{}
-}
-system.addEventListener('change',e=>{
- try{sessionStorage.removeItem(motionKey)}catch{}
- motion(e.matches)
-})
 for(const event of ['wheel','touchstart'])addEventListener(event,halt,{passive:true})
 addEventListener('resize',resize);addEventListener('scroll',request,{passive:true});document.addEventListener('visibilitychange',request)
-motion(still);resize()
+resize()

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Networks, TransactionBuilder, authorizeEntry } from '@stellar/stellar-sdk';
 import { settlement, unsignedEntry } from '../client/settlement.mjs';
+import { fundingArgs } from '../client/offer.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 import {
   addr, balance, bytes, i128, invoke, market, pool, roles, server, struct, sym,
@@ -15,7 +16,8 @@ const { guard, factory } = deployment.deployments;
 const index = (await view(pool, 'get_reserve', addr(usdc))).config.index;
 const shares = async () => (await view(pool, 'get_positions', addr(owner))).liabilities[index] ?? 0n;
 const record = { owner, provider: provider.publicKey(), pool };
-const save = () => write('offline-evidence.json', record);
+const health = process.argv.includes('--health');
+const save = () => write(health ? 'health-evidence.json' : 'offline-evidence.json', record);
 const watch = new URL('/api/watch', process.env.SHIELD_ORIGIN ?? 'https://stabilian.vercel.app');
 
 async function create(label, trigger, duration) {
@@ -38,7 +40,15 @@ async function create(label, trigger, duration) {
     borrower, row.expiration, Networks.TESTNET);
   save();
   // No further borrower interaction. A different account funds the vault.
-  row.fund = await invoke(provider, vault, 'fund', addr(provider.publicKey()));
+  if (health) {
+    const url = new URL('/api/funding', watch);
+    url.search = new URLSearchParams({ index: row.index, vault, provider: record.provider });
+    const quote = await (await fetch(url)).json();
+    assert.equal(quote.canFund, true);
+    assert.equal(quote.terms.trigger_price, String(trigger));
+    row.plan = quote.plan;
+  }
+  row.fund = await invoke(provider, vault, ...fundingArgs(record.provider, trigger, row.plan?.minimum));
   assert.ok(row.approvedAt < row.fund.ledger);
   row.locked = await balance(vault);
   row.before = await shares();
@@ -94,6 +104,10 @@ async function confirm({ row, signed }, expected) {
   throw new Error(`No ${expected} receipt for ${vault}`);
 }
 
-record.price = await view(guard.address, 'price', sym('XLM'));
-await confirm(await create('repayment', record.price * 105n / 100n, 600), 'Triggered');
-await confirm(await create('refund', record.price / 2n, 120), 'Expired');
+if (health) {
+  await confirm(await create('refund', -11000000n, 120), 'Expired');
+} else {
+  record.price = await view(guard.address, 'price', sym('XLM'));
+  await confirm(await create('repayment', record.price * 105n / 100n, 600), 'Triggered');
+  await confirm(await create('refund', record.price / 2n, 120), 'Expired');
+}

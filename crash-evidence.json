@@ -1,0 +1,244 @@
+{
+  "network": "testnet",
+  "owner": "GCABLEJ34ZMZQ7TQEV5KY6UFRINOAC6LPYK3HWCZR7PVEZTMJHKG5WWP",
+  "protectedId": "GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS",
+  "controlId": "GAB33OCKZO3AKTG6DG7C7EFXPFVA5QDA6EBHVZOKLDRO5FXR7VZEGRNH",
+  "transactions": {
+    "crash_fixture": {
+      "hash": "a9a52c3b69e4803b9e18d6f49a1bae257da17b3cdf6c0cc2e16935920d833e6b",
+      "ledger": 6486474,
+      "value": "06e7aff7a12fdba43fe6ca4339f999ed4d09d582a83af18945ad7c3108af55f1"
+    },
+    "fixture": {
+      "hash": "1863595979656149a99f09a11ea60434a4e77d0786f78ff9c83161d80a16788a",
+      "ledger": 6486475,
+      "value": "CACKOEABXAWA4IMKO7K4LFCMVS7FP2RD6XDIS2GZ5NBHJ2ZJKKCP2FNQ"
+    },
+    "pool": {
+      "hash": "7ad97119101c5da7e8ac91cc2d6f12c4334879871a6bc5538f1fd2ac02038418",
+      "ledger": 6486476,
+      "value": "CCF4KIAIAVOUPHMFEIZB3IGNETCNCLLNBF372NWCDGGZTFZDQ6RWPIX5"
+    },
+    "queueXLM": {
+      "hash": "92e33274ae2742dca7bdfd20915981495cea66fbf895fd1fd581b1e20c64cb4c",
+      "ledger": 6486477,
+      "value": null
+    },
+    "initXLM": {
+      "hash": "989f0d3f30c49e689d0191ea38fa941d5829bd75572f2aca3842f56d59f02600",
+      "ledger": 6486480,
+      "value": 0
+    },
+    "queueUSDC": {
+      "hash": "ed07d3796e42eb58b07b4dda1dcfc53a6260990194083d574661ab71624e4317",
+      "ledger": 6486481,
+      "value": null
+    },
+    "initUSDC": {
+      "hash": "d3812e82822bf2dc2960313528f633979003070e9ef8eba37c66ef89f4d5147b",
+      "ledger": 6486482,
+      "value": 1
+    },
+    "activate": {
+      "hash": "d5a03b26701ca89c44219d3f28e77a69454c189b5523d68a2a82c5ef4d617785",
+      "ledger": 6486483,
+      "value": null
+    },
+    "liquidity": {
+      "hash": "95c0a765a8f17eb10eeea9b768ff81f4613e859df9915528bd0b9a7deed6ec50",
+      "ledger": 6486484,
+      "value": {
+        "collateral": {},
+        "liabilities": {},
+        "supply": {
+          "1": "1500000000"
+        }
+      }
+    },
+    "liquidatorCollateral": {
+      "hash": "55ce8e1beb2ff566302caf89f6da580776d6b48b8707cbf6f8ea6b97be6bbf5c",
+      "ledger": 6486485,
+      "value": {
+        "collateral": {
+          "0": "3000000000"
+        },
+        "liabilities": {},
+        "supply": {}
+      }
+    },
+    "protectedLoan": {
+      "hash": "8d29f014f9e1ab15ef1ad36e5a09c20d64e1da733bb5895a1f5c68b7712e4ba1",
+      "ledger": 6486486,
+      "value": {
+        "collateral": {
+          "0": "1000000000"
+        },
+        "liabilities": {
+          "1": "300000000"
+        },
+        "supply": {}
+      }
+    },
+    "controlLoan": {
+      "hash": "f542a5884a216851956653b458067b7ef899b961f41aff999805cd64ab3b84d6",
+      "ledger": 6486487,
+      "value": {
+        "collateral": {
+          "0": "1000000000"
+        },
+        "liabilities": {
+          "1": "300000000"
+        },
+        "supply": {
+          "1": "1500000000"
+        }
+      }
+    },
+    "shield_factory": {
+      "hash": "7c384e8049e72ac60de3615e8c046ac771e6f8dab0f09c72f6df529f5fd04b60",
+      "ledger": 6486488,
+      "value": "eeaa6f494fcc82e413cc1099f2a6288adc1eb466eb3aa5ec93f69fb7e39473cd"
+    },
+    "shield_policy": {
+      "hash": "f440f080d7bbbd81025ef1d3030b556d9445ba85afae5502ea3c01c78176ff59",
+      "ledger": 6486489,
+      "value": "0a71f0d4b7de86aa46d1f85b792339683d504107a52217ade8755762d65c924b"
+    },
+    "factory": {
+      "hash": "249b1d793ea4b4d7318fc47c4fcf22389cac8e2502a881938ce39d6f6cf77762",
+      "ledger": 6486490,
+      "value": "CBLWIIQSYFMZML3ONF3UMS35XKJAV2FK4PB3V7FHO4VNJUOXQKCIOTAD"
+    },
+    "create": {
+      "hash": "99ba9a9d4ada780f8f733042231db26161da6de3edeea4d0e754026a406e6450",
+      "ledger": 6486491,
+      "value": "CABET3GCYEQ4KOD2SI6ZOODUEZTVOSBTZ5M4PRCHIMQRNFJJXRWZWBL4"
+    },
+    "deposit": {
+      "hash": "d1261c91560a947da897b5d7698389ad63fa9230cdb2e767c9edeffa51eba742",
+      "ledger": 6486492,
+      "value": null
+    },
+    "fund": {
+      "hash": "5cdeeeb7e32ab11469367500d77a02a3c035c612fc7891ed33d817240efc338b",
+      "ledger": 6486493,
+      "value": null
+    },
+    "crash": {
+      "hash": "d54d37a3035dc66cdefbcc3e91a7d4c238115705ce6ddb7bf7d4819c42f31519",
+      "ledger": 6486494,
+      "value": null
+    },
+    "protectedAuction": {
+      "hash": "11f346abc48b2479ff1ce6b63ef22eb16f28ca18fd9abc60ae996f87a79bd83f",
+      "ledger": 6486495,
+      "value": {
+        "bid": {
+          "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU": "210000000"
+        },
+        "block": 6486496,
+        "lot": {
+          "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC": "662426500"
+        }
+      }
+    },
+    "controlAuction": {
+      "hash": "ca47f5d05e60f5bdd5e957bd478eb5210132e74450a093397ab152f564ef6e39",
+      "ledger": 6486496,
+      "value": {
+        "bid": {
+          "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU": "210000000"
+        },
+        "block": 6486497,
+        "lot": {
+          "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC": "662426500"
+        }
+      }
+    },
+    "rescue": {
+      "hash": "6e4ab4969cf8599f1e307a1332bf403ef62d4ddc90950c9b78d89cd51236c103",
+      "ledger": 6486497,
+      "value": null
+    },
+    "liquidation": {
+      "hash": "a10a5520980107eb4311309b5aaf5908b5209a5f5b13cad2704750183ade409d",
+      "ledger": 6486500,
+      "value": {
+        "collateral": {
+          "0": "3009936397"
+        },
+        "liabilities": {
+          "1": "210000000"
+        },
+        "supply": {}
+      }
+    }
+  },
+  "poolHash": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
+  "initial": {
+    "protected": {
+      "ledger": 6486493,
+      "healthFactor": "11969999",
+      "usdcDebt": "300000006",
+      "xlmCollateral": "1000000000",
+      "price": "4200000"
+    },
+    "control": {
+      "ledger": 6486493,
+      "healthFactor": "11969999",
+      "usdcDebt": "300000006",
+      "xlmCollateral": "1000000000",
+      "price": "4200000"
+    }
+  },
+  "stressed": {
+    "protected": {
+      "ledger": 6486494,
+      "healthFactor": "9689999",
+      "usdcDebt": "300000007",
+      "xlmCollateral": "1000000000",
+      "price": "3400000"
+    },
+    "control": {
+      "ledger": 6486494,
+      "healthFactor": "9689999",
+      "usdcDebt": "300000007",
+      "xlmCollateral": "1000000000",
+      "price": "3400000"
+    }
+  },
+  "receipt": [
+    {
+      "collateral_shares": "1000000000",
+      "debt": "300000009",
+      "debt_shares": "300000000",
+      "health": "9689999",
+      "timestamp": "1798456146",
+      "xlm": "3400000"
+    },
+    {
+      "collateral_shares": "1000000000",
+      "debt": "200000009",
+      "debt_shares": "200000003",
+      "health": "14534999",
+      "timestamp": "1798456146",
+      "xlm": "3400000"
+    }
+  ],
+  "final": {
+    "protected": {
+      "ledger": 6486500,
+      "healthFactor": "14534999",
+      "usdcDebt": "200000011",
+      "xlmCollateral": "1000000000",
+      "price": "3400000"
+    },
+    "control": {
+      "ledger": 6486500,
+      "healthFactor": "31979052",
+      "usdcDebt": "90000004",
+      "xlmCollateral": "990063603",
+      "price": "3400000"
+    }
+  }
+}

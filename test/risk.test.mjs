@@ -5,6 +5,9 @@ import { unit, xlm, usdc } from '../scripts/stellar.mjs';
 import { fundingQuote } from '../api/funding.js';
 import { rebalance } from '../client/position.mjs';
 import { scValToNative } from '@stellar/stellar-sdk';
+import { preview } from '../lib/underwriting.mjs';
+import { fundingArgs, riskRows } from '../client/offer.mjs';
+import { policyTerms } from '../client/portfolio.mjs';
 
 const row = (asset, b, d, price = unit) => ({
   reserve: { asset, scalar: unit, config: { c_factor: 9000000, l_factor: 9500000 },
@@ -14,6 +17,25 @@ const row = (asset, b, d, price = unit) => ({
 const risk = (...rows) => portfolio(rows, 7, 100n);
 const loan = row(usdc, 0n, 20n * unit);
 const collateral = row(xlm, 100n * unit, 0n, 4200000n);
+
+test('health agreement and premium guide use the same stressed position on both funding paths', () => {
+  const p = { ...risk(collateral, loan), timestamp: 100 };
+  const input = { health: true, payout: '1', premium: '0.05', trigger: '1.1', minutes: '60' };
+  const terms = policyTerms(input, p, unit);
+  assert.equal(terms.trigger, -11000000n);
+  for (const trigger of ['1', '1.8', '2.1']) assert.throws(() => policyTerms({ ...input, trigger }, p, unit));
+  const plan = preview(p, terms.trigger, unit, terms.expiry);
+  assert.equal(preview({ ...p, market: { price: unit } }, 1n, unit, terms.expiry), null);
+  assert.ok(plan.shortfall > 0n && plan.minimum > -terms.trigger);
+  assert.ok(riskRows(plan, terms.premium, unit).some(([, value]) => value.includes('Warning')));
+  const [method, ...args] = fundingArgs(xlm, terms.trigger, plan.minimum);
+  assert.equal(method, 'fund_health');
+  assert.deepEqual(args.map(v => scValToNative(v)), [xlm, 11000000n, plan.minimum]);
+  assert.equal(fundingArgs(xlm, unit)[0], 'fund');
+  assert.ok(preview(p, -17500000n, unit, 180000).suggested > plan.suggested);
+  assert.equal(preview(p, terms.trigger, 10n * unit, terms.expiry).shortfall, 0n);
+  assert.equal(preview(p, unit, unit, terms.expiry), null);
+});
 
 test('rounds debt up, collateral down, and finds the first safe XLM tick', () => {
   const snapshot = risk(collateral, loan);

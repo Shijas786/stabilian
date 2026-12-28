@@ -2,7 +2,22 @@
 
 Fully collateralized XLM price protection for Blend borrowers on Stellar testnet.
 
-A borrower with XLM collateral and USDC debt chooses a price barrier, premium, payout limit and expiry. A provider locks the entire payout in a separate Soroban vault and receives the premium. If the guarded XLM/USD price is at or below the barrier, the borrower can use that vault to repay Blend. The borrower cannot redirect the payout to a wallet.
+A borrower with XLM collateral and USDC debt chooses a Blend health threshold or a guarded XLM/USD price, premium, payout limit and expiry. A provider locks the entire payout in a separate Soroban vault and receives the premium. When the agreed trigger is reached the borrower can use that vault to repay Blend, never to withdraw to a wallet.
+
+## Two loans, one price drop
+
+Open **Compare receipts** on the [dashboard](https://stabilian.vercel.app/position.html#proof). Both testnet loans started with 100 XLM collateral and 30 USDC borrowed. An [oracle change](https://stellar.expert/explorer/testnet/tx/d54d37a3035dc66cdefbcc3e91a7d4c238115705ce6ddb7bf7d4819c42f31519) from $0.42 to $0.34 took both below 1.0 health.
+
+| Loan | Action | Debt · USDC | Health | XLM retained |
+| --- | --- | --- | --- | --- |
+| [Protected auction](https://stellar.expert/explorer/testnet/tx/11f346abc48b2479ff1ce6b63ef22eb16f28ca18fd9abc60ae996f87a79bd83f) | [10 USDC payout and auction closure](https://stellar.expert/explorer/testnet/tx/6e4ab4969cf8599f1e307a1332bf403ef62d4ddc90950c9b78d89cd51236c103) | 30 → 20 | 0.969 → 1.4535 | 100 |
+| [Control auction](https://stellar.expert/explorer/testnet/tx/ca47f5d05e60f5bdd5e957bd478eb5210132e74450a093397ab152f564ef6e39) | [Partial liquidation](https://stellar.expert/explorer/testnet/tx/a10a5520980107eb4311309b5aaf5908b5209a5f5b13cad2704750183ade409d) | 30 → 9 | 0.969 → 3.198 | 99.0063603 |
+
+Rounded results from [the run](crash-evidence.json). A liquidator took on debt and received collateral early in the auction. This is not an economic loss comparison. The control borrower also supplied pool liquidity and funded the protected vault; neither balance counted as collateral. The [script](scripts/crash.mjs) deployed the shared pool's exact Wasm in isolation with a [controlled oracle and backstop metadata](scripts/crash-fixture/src/lib.rs). The borrower signed settlement directly. No live market crash, competing bots or guarantee of rescue. Run `npm run verify -- --crash` to check receipts, or `node scripts/crash.mjs` after building with funded roles to repeat the test (resumes from `target/crash-run.json`).
+
+**Choosing a trigger.** Positive `trigger_price` means guarded USD. Negative means the negated Blend health threshold (seven decimals, above 1 and at most 2). Health policies require `fund_health(provider, trigger, minimum)` with an explicit threshold and a signed minimum starting health above it. The vault snapshots shares and checks the pool oracle, rates and risk factors live through expiry, not during grace. More debt shares, fewer collateral shares or other collateral/liability assets block a payout. An unsafe post-repayment position reverts. `receipt()` stores both sides of the health repayment.
+
+**Sizing and pricing.** Funding review estimates the USDC shortfall for 1.5 health using the current shares and a proportional XLM drop to the trigger, rounded up to a basis point. Feeds can diverge. The suggested premium is a rule of thumb, not actuarial pricing: 10% of the limit for a drop under 5%, 5% for a drop under 15%, otherwise 2%, plus 0.25 percentage points per additional started day.
 
 ## Try both sides
 
@@ -59,7 +74,7 @@ Registry records: [guard](https://stellar-registry-testnet.fly.dev/v1/wasms/unve
 ## Contracts and trust assumptions
 
 - [Factory](contracts/factory/src/lib.rs) · [deployment](https://stellar.expert/explorer/testnet/tx/d05fc829138ecd5515e6a7cbaaa669c16bf13b324916fe5d3ba12560daa626cc). Borrowers authorize their terms. The factory fixes the pool, tokens and guard. Each vault has its own address and balance but shares a Protocol 28 executable reference. **The factory admin can replace the code of all vaults**, including funded ones. This testnet deployment is not audited.
-- [Vault](contracts/policy/src/lib.rs) · [Wasm](https://stellar.expert/explorer/testnet/tx/a949cd66d14573b0c38eb60ce481f388d19665d8ebc5089c72cd913b4bd88a2e). The borrower can recover an unmatched premium after the funding deadline. No partial funding. Policies last at most 24 days, plus up to a day of grace. After grace, anyone can return unclaimed collateral to its provider.
+- [Vault](contracts/policy/src/lib.rs) · [Wasm](https://stellar.expert/explorer/testnet/tx/f440f080d7bbbd81025ef1d3030b556d9445ba85afae5502ea3c01c78176ff59) · [shared code upgrade](https://stellar.expert/explorer/testnet/tx/d2c93100220bca90a93790cc526469907aee6d1c8b43d7fa12c0674906537b7e). The borrower can recover an unmatched premium after the funding deadline. No partial funding. The contract permits up to 24 days plus a day of grace; the dashboard limits the total to six days. After grace, anyone can return unclaimed collateral to its provider.
 - [Guard](contracts/oracle-guard/src/lib.rs) · [deployment](https://stellar.expert/explorer/testnet/tx/190c5a1be17504d2a0aeda0e88d80f31a8499bb82d187fe891b7654a79136cd5). Both [Reflector](https://reflector.network/docs) (maximum age 10 minutes) and [Chainlink](https://docs.chain.link/data-feeds/stellar) (4 hours) must return positive, nonfuture prices. The median is valid only if the spread is at most 1.5% of the median. A [separate guard](https://stellar.expert/explorer/testnet/tx/bec39748f807ad67b6c3bdbd7bbea1c921ddce34ba31051edef5c73d37b7f88f) with a one-second Reflector limit rejected a stale quote with error 5 at preflight. No failed transaction was broadcast.
 - [Blend adapter](contracts/policy/src/blend.rs). The vault checks XLM collateral and USDC debt at deposit, funding and settlement. It caps repayment at remaining debt, checks that shares actually fell, and refunds unused collateral to the provider. A closed position cannot claim. Policies do not reserve debt exclusively; other repayments can reduce the amount covered.
 
@@ -67,13 +82,17 @@ If Blend has already opened a liquidation auction, the vault requests repayment 
 
 ## Offline protection
 
+After the vault upgrade, a provider [agreed to a 1.1 health trigger](https://stellar.expert/explorer/testnet/tx/b7e8d5167149b5471d8451fbe7e2c570cf8bf1083a59caf9261e79524b4a6829) on the shared Blend testnet pool. The loan stayed above the threshold and the worker [returned the full payout](https://stellar.expert/explorer/testnet/tx/f153518499811722fe26ea0f6a30809b13fdfc018c92963ffc05a2683df38e46). In a separate [six-day policy](extended-passkey-evidence.json) a software passkey disconnected before funding; the worker [repaid 5 USDC](https://stellar.expert/explorer/testnet/tx/df7f3fcd8d672db54c4d729238e29e5bb54871f005a13240f5a689d72f62393e) at an intentionally above-market barrier. This checks long-window enrollment and immediate execution, not six continuous days of uptime.
+
+Verify with `npm run verify -- --health --extended`. To repeat, run `npm run e2e:offline -- --health` and `npm run e2e:passkey -- --offline --extended` sequentially. The health run assumes the borrower starts and stays above 1.1.
+
 The [offline run](offline-evidence.json) signed before funding. The worker [repaid 1 USDC](https://stellar.expert/explorer/testnet/tx/e72fdb904d132a27eaa864a6572dd045bd6dc29c0253a4e4a25dbf2a657495c4) and [refunded a second vault](https://stellar.expert/explorer/testnet/tx/5651d5b76e47941120d4a9df3a48404eabf634250340dc2fb509d4be47b669fe) after grace. The [software passkey run](offline-passkey-evidence.json) added 1 XLM, signed and disconnected before funding. [Settlement](https://stellar.expert/explorer/testnet/tx/8ce6bcf55542ea76594b440edc53531e03162795d91c417a12123004f8198bcb) left 21 base units of debt shares. Both repayment barriers were deliberately above the market.
 
 Run `npm run e2e:offline` and `npm run e2e:passkey -- --offline` against a matching hosted deployment with the testnet roles below. These write new evidence files and submit testnet transactions. The first needs an existing borrower with USDC debt. The scripts record the signing ledger locally and compare the actual transaction authorization byte for byte. The chain confirms the authorization used, not when it was signed.
 
 Blend requires the position owner's signature. The borrower can sign at exercise or approve one exact `settle → Blend.submit` invocation ahead of time. The [hosted worker](lib/keeper.mjs) receives the signed authorization, never a wallet key. It cannot change the vault, amount or recipient. A liquidation auction needs a second approval for the batch that also clears the auction.
 
-Call `approveSettlement(vault, payout, expirationLedger)` on the connected passkey client. Once funded, `POST /api/watch` with `{index, vault, approval, auctionApproval?}` using a decimal string index. The watcher accepts active policies with at most 24 hours left including grace. It uses a Vercel Queue to check about every 30 seconds, retry errors after a minute and attempt a permissionless refund after grace. Queue retention ends ten minutes later.
+Call `approveSettlement(vault, payout, expirationLedger)` on the connected passkey client. Once funded, `POST /api/watch` with `{index, vault, approval, auctionApproval?}` using a decimal string index. The watcher accepts active policies with at most six days left including grace. A Vercel Queue targets 30-second checks, retries errors after a minute and attempts a permissionless refund after grace. After 24 deliveries the worker schedules a continuation with the original retention deadline (ten minutes after grace). Delays and platform backoff can still occur.
 
 This is best effort. The vault reads the latest quote, not a historical minimum. During grace, both source timestamps must be at or before expiry. A missed crossing, outage, expired ledger approval or reduction of debt below the approved amount can require manual exercise or prevent a payout.
 
