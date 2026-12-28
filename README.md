@@ -4,6 +4,18 @@ Fully collateralized XLM price protection for Blend borrowers on Stellar testnet
 
 A borrower with XLM collateral and USDC debt chooses a Blend health threshold or a guarded XLM/USD price, premium, payout limit and expiry. A provider locks the entire payout in a separate Soroban vault and receives the premium. When the agreed trigger is reached the borrower can use that vault to repay Blend, never to withdraw to a wallet.
 
+![Stabilian Blend dashboard](docs/dashboard.png)
+
+```
+Borrower (passkey) ──► PolicyFactory ──► PolicyVault (per-policy escrow)
+                                              │  ▲
+Provider (USDC) ──────────────────────────────┘  │
+                                                 ▼
+                       OracleGuard ◄──► Blend Pool (direct debt repayment)
+```
+
+![Try to break it — live testnet refusal receipts](docs/break.png)
+
 ## Two loans, one price drop
 
 Open **Compare receipts** on the [dashboard](https://stabilian.vercel.app/position.html#proof). Both testnet loans started with 100 XLM collateral and 30 USDC borrowed. An [oracle change](https://stellar.expert/explorer/testnet/tx/d54d37a3035dc66cdefbcc3e91a7d4c238115705ce6ddb7bf7d4819c42f31519) from $0.42 to $0.34 took both below 1.0 health.
@@ -31,7 +43,7 @@ npm test        # 56 tests, a few seconds
 npm run verify  # reads the live testnet contracts and receipts
 ```
 
-`npm run verify` downloads the deployed contract Wasm straight from Stellar testnet RPC, checks their hashes against `deployment.json`, validates the recorded repayment and refund receipts against the chain state, and prints every contract it checks. The same contracts are verified on the [Stellar Registry](https://registry.stellar.org) with reproducible-build attestations; see [Build and reproduce](#build-and-reproduce) for a byte-for-byte local comparison. The live demo needs no setup at all: open [stabilian.vercel.app](https://stabilian.vercel.app).
+`npm run verify` downloads the deployed contract Wasm straight from Stellar testnet RPC, checks their hashes against `deployment.json`, validates the recorded repayment and refund receipts against the chain state, and prints every contract it checks. The same contracts are verified on the [Stellar Registry](https://registry.stellar.org) with reproducible-build attestations; see [Build and reproduce](#build-and-reproduce) for a byte-for-byte local comparison. The live app needs no setup at all: open [stabilian.vercel.app](https://stabilian.vercel.app).
 
 ## Try both sides
 
@@ -61,7 +73,6 @@ The trigger sat one tick under the live feed ($0.1100895). The vault settled aft
 
 ## Live services
 
-- The [homepage](https://stabilian.vercel.app) animates automatically. If your device requests reduced motion, use **Play motion** or [open with full animation](https://stabilian.vercel.app/?motion=full). Only those devices show the play and pause controls. Your device settings stay unchanged.
 - [View position](https://stabilian.vercel.app/position.html) reads Blend without connecting a wallet. To size protection, [stress the position](https://stabilian.vercel.app/api/position?address=GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS&dropBps=9000&targetBps=15000&payout=10000000): a 90% fall in Blend's XLM price, a 1.5 target health factor and 1 USDC of repayment. `plan` estimates the minimum repayment **or** XLM top-up, not both. The [client](client/position.mjs) requires a separate signature for either action.
 - Each policy's `fundingUrl` opens its terms, oracle price and maximum net loss. The [Web NFC helper](public/funding-link.js) writes only that URL. The page rechecks the factory index, vault code, terms and passkey account balance before requesting `fund`. It declines already-triggered or unavailable quotes, and the vault itself rejects `fund` once the guarded price is at or under the trigger (`BarrierReached`), so a price move before inclusion cannot hand the borrower an immediate payout.
 - [Borrower risk](https://stabilian.vercel.app/api/position?address=GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS): pass a `G…` or `C…` address. `healthFactor` is risk-adjusted collateral divided by risk-adjusted liabilities, scaled by `10^decimals`, or `null` without debt. `xlmThreshold` is the lowest safe Blend price tick with other prices and rates fixed; it is `null` without relevant exposure or with XLM liabilities. Reads span the reported ledger range, not an atomic snapshot. `market` is the separate protection quote, or `null` when unavailable.
