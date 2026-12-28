@@ -4,7 +4,7 @@ import { observe, signal } from '../lib/alerts.mjs';
 import { waitingReason } from '../lib/keeper.mjs';
 import { GET } from '../api/monitor.js';
 import { POST } from '../api/telegram.js';
-import { command, webhookSecret, botName } from '../lib/telegram.mjs';
+import { command, notify, webhookSecret, botName } from '../lib/telegram.mjs';
 import { update } from '../lib/monitor.mjs';
 import { BlobPreconditionFailedError } from '@vercel/blob';
 import { pool } from '../scripts/stellar.mjs';
@@ -88,4 +88,20 @@ test('only private chat owners can subscribe themselves and stop their own alert
   assert.deepEqual(stored.chats, [1, 2]);
   await run(`/stop ${pool}`, 1);
   assert.deepEqual(stored.chats, [2]);
+});
+
+test('alerts stay under the Telegram broadcast rate and reach every subscriber', async () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: 'test', TELEGRAM_USERNAME: 'StabilianTestBot' });
+  try {
+    const sent = [];
+    const started = Date.now();
+    const deliver = async id => { sent.push([id, Date.now() - started]); if (id === 3) throw Error('blocked'); };
+    const recipients = Array.from({ length: 60 }, (_, i) => i + 1);
+    await notify(pool, { report: { code: 'near', events: [] }, recipients }, deliver, 40);
+    assert.deepEqual(sent.map(([id]) => id), recipients);
+    assert.ok(sent[25][1] - sent[24][1] >= 35 && sent[50][1] - sent[49][1] >= 35);
+  } finally {
+    process.env = saved;
+  }
 });
