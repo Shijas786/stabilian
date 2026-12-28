@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import {
   Account,
+  Address,
   Contract,
   Networks,
+  Operation,
   SorobanDataBuilder,
   TransactionBuilder,
   rpc,
@@ -128,41 +130,23 @@ function parseError(rawError) {
 }
 
 function extractOnChainError(done) {
-  let events = done.diagnosticEventsXdr || [];
-  if (!events.length && done.resultMetaXdr) {
+  const events = done.diagnosticEventsXdr || [];
+  for (const e of events) {
     try {
-      const meta = typeof done.resultMetaXdr === 'string'
-        ? xdr.TransactionMeta.fromXDR(done.resultMetaXdr, 'base64')
-        : done.resultMetaXdr;
-      const sorobanMeta = meta.switch() === 3 ? meta.v3().sorobanMeta() : meta.switch() === 4 ? meta.v4().sorobanMeta() : null;
-      if (sorobanMeta) events = sorobanMeta.diagnosticEvents() || [];
-    } catch {
-      // ignore
-    }
-  }
-  for (const ev of events) {
-    try {
-      const event = typeof ev === 'string' ? xdr.DiagnosticEvent.fromXDR(ev, 'base64') : ev;
-      const body = event.event().body().v0();
-      const topics = body.topics();
-      if (topics.length >= 2) {
-        const first = topics[0];
-        if (first.switch().name === 'scvSymbol' && first.sym().toString() === 'error') {
-          const second = topics[1];
-          if (second.switch().name === 'scvError') {
-            const scErr = second.error();
-            if (scErr.switch().name === 'sceContract') {
-              return `Error(Contract, #${scErr.contractCode()})`;
-            }
-            if (scErr.switch().name === 'sceAuth') {
-              return `Error(Auth, ${scErr.code().name.replace(/^err/, '')})`;
-            }
-            if (scErr.switch().name === 'sceContext') {
-              return `Error(Context, ${scErr.code().name.replace(/^err/, '')})`;
-            }
-            return `Error(${scErr.switch().name})`;
-          }
+      const ts = e.event?.body?.v0?.topics || [];
+      if (ts.length >= 2 && ts[0]?.type === 'scvSymbol' && ts[0].sym.toString() === 'error') {
+        const s = ts[1]?.error;
+        if (!s) continue;
+        if (s.type === 'sceContract') {
+          return `Error(Contract, #${s.contractCode})`;
         }
+        if (s.type === 'sceAuth') {
+          return `Error(Auth, ${(s.code?.name || 'InvalidAction').replace(/^scec/, '')})`;
+        }
+        if (s.type === 'sceContext') {
+          return `Error(Context, ${(s.code?.name || 'InvalidAction').replace(/^scec/, '')})`;
+        }
+        return `Error(${s.type})`;
       }
     } catch {
       // ignore unparseable diagnostic event
@@ -171,14 +155,49 @@ function extractOnChainError(done) {
   return null;
 }
 
-async function runAttack({ id, name, gain, explanation, signer, callerRole, contract, method, args, footprints, expectAuthFailure = false }) {
+function buildSourceAuthOp(contract, method, args) {
+  const invokeArgs = new xdr.InvokeContractArgs({
+    contractAddress: new Address(contract).toScAddress(),
+    functionName: method,
+    args,
+  });
+  const authEntry = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(invokeArgs),
+      subInvocations: [],
+    }),
+  });
+  return Operation.invokeHostFunction({
+    func: xdr.HostFunction.hostFunctionTypeInvokeContract(invokeArgs),
+    auth: [authEntry],
+  });
+}
+
+async function runAttack({
+  id,
+  name,
+  gain,
+  explanation,
+  signer,
+  callerRole,
+  contract,
+  method,
+  args,
+  footprints,
+  expectedError,
+  expectAuthFailure = false,
+  includeSourceAuth = false,
+}) {
   console.log(`\n[Attack ${id}] ${name}`);
-  const op = new Contract(contract).call(method, ...args);
+  const op = includeSourceAuth
+    ? buildSourceAuthOp(contract, method, args)
+    : new Contract(contract).call(method, ...args);
   const account = await server.getAccount(signer.publicKey());
 
   // 1. Preflight check: verify the contract refuses it (unless testing auth, which simulation records rather than rejects).
   const simTx = new TransactionBuilder(account, { fee: '10000', networkPassphrase: Networks.TESTNET })
-    .addOperation(op)
+    .addOperation(new Contract(contract).call(method, ...args))
     .setTimeout(90)
     .build();
   const sim = await server.simulateTransaction(simTx);
@@ -217,8 +236,13 @@ async function runAttack({ id, name, gain, explanation, signer, callerRole, cont
   }
 
   const onChainErr = extractOnChainError(done);
-  const fallbackErr = expectAuthFailure ? 'Error(Auth, InvalidAction)' : sim.error;
-  const parsed = parseError(onChainErr || fallbackErr);
+  if (!onChainErr) {
+    throw new Error(`Could not extract on-chain error for "${name}" (${sent.hash})`);
+  }
+  if (expectedError && onChainErr !== expectedError) {
+    throw new Error(`Wrong on-chain error for "${name}" (${sent.hash}): got "${onChainErr}", expected "${expectedError}"`);
+  }
+  const parsed = parseError(onChainErr);
   console.log(`  on-chain FAILED: ${sent.hash} (ledger ${done.ledger}) -> ${parsed.error}`);
 
   return {
@@ -303,11 +327,12 @@ const validTermsForFp = buildTerms({
   expiresAt: now() + 900,
   grace: 60,
 });
+const zeroPayoutSalt = bytes(randomBytes(32));
 const factoryCreateFp = await simFootprint(
   owner,
   factory,
   'create_policy',
-  bytes(randomBytes(32)),
+  zeroPayoutSalt,
   validTermsForFp,
 );
 
@@ -326,6 +351,8 @@ attacks.push(
     method: 'settle',
     args: [],
     footprints: [activeFp, guardFp],
+    includeSourceAuth: true,
+    expectedError: 'Error(Contract, #8)',
   }),
 );
 
@@ -342,6 +369,7 @@ attacks.push(
     method: 'fund',
     args: [addr(seller)],
     footprints: [alreadyHitFp, guardFp],
+    expectedError: 'Error(Contract, #15)',
   }),
 );
 
@@ -359,6 +387,7 @@ attacks.push(
     args: [],
     footprints: [activeFp, guardFp],
     expectAuthFailure: true,
+    expectedError: 'Error(Auth, InvalidAction)',
   }),
 );
 
@@ -375,6 +404,7 @@ attacks.push(
     method: 'settle',
     args: [],
     footprints: [settledFp],
+    expectedError: 'Error(Contract, #5)',
   }),
 );
 
@@ -391,6 +421,7 @@ attacks.push(
     method: 'expire',
     args: [],
     footprints: [activeFp],
+    expectedError: 'Error(Contract, #9)',
   }),
 );
 
@@ -407,6 +438,7 @@ attacks.push(
     method: 'cancel_unfunded',
     args: [],
     footprints: [activeFp],
+    expectedError: 'Error(Contract, #5)',
   }),
 );
 
@@ -422,7 +454,7 @@ attacks.push(
     contract: factory,
     method: 'create_policy',
     args: [
-      bytes(randomBytes(32)),
+      zeroPayoutSalt,
       buildTerms({
         trigger: 1n,
         fundingDeadline: now() + 120,
@@ -432,6 +464,8 @@ attacks.push(
       }),
     ],
     footprints: [factoryCreateFp],
+    includeSourceAuth: true,
+    expectedError: 'Error(Contract, #2)',
   }),
 );
 
@@ -457,6 +491,7 @@ attacks.push(
     args: [],
     footprints: [unfundedFp],
     expectAuthFailure: true,
+    expectedError: 'Error(Auth, InvalidAction)',
   }),
 );
 
