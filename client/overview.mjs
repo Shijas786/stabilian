@@ -1,6 +1,7 @@
 import { snapshotPlan } from '../lib/plan.mjs';
-import { marketById } from '../lib/markets.mjs';
+import { markets, marketById } from '../lib/markets.mjs';
 import { triggerLabel } from './offer.mjs';
+import { collateralMarket, heldCollateral, marketMismatch } from './portfolio.mjs';
 import { $, el } from './dialog.mjs';
 import { date, number, phase, price, totals } from './portfolio.mjs';
 
@@ -76,7 +77,8 @@ function setChart(p, blend, plan, drop) {
   $('drop').setAttribute('aria-valuetext', `${drop}% drop, ${price(plan.stressedBlendPrice, p.decimals)} per ${p.collateralSymbol}`);
 }
 
-function headline(p, blend, plan, drop) {
+function headline(p, blend, plan, drop, mismatch) {
+  if (mismatch) return `No ${p.collateralSymbol}-backed loan\nin this market`;
   const threshold = BigInt(p.collateralThreshold ?? 0);
   if (p.liquidatable && (!plan || !drop)) return 'This loan is at risk\nof liquidation';
   if (!BigInt(p.debtBalance)) return `No ${p.debtSymbol} debt\non Blend`;
@@ -89,20 +91,39 @@ function headline(p, blend, plan, drop) {
     `${p.collateralSymbol} can fall ${buffer}\nbefore liquidation`;
 }
 
-function renderBorrower({ position: p, partial }, totals, { request, browse }) {
+function actualCollateral(p) {
+  const held = heldCollateral(p);
+  if (!held.length) return 'None';
+  return held.map(row => {
+    const market = markets.find(item => item.collateral === row.asset || item.debt === row.asset);
+    const symbol = market?.collateral === row.asset ? market.collateralSymbol :
+      market?.debt === row.asset ? market.debtSymbol : row.asset.slice(0, 8);
+    return `${number(row.supplied, 7, 3)} ${symbol}`;
+  }).join(' · ');
+}
+
+function renderBorrower({ position: p, partial }, totals, { request, loan, browse, switchMarket }) {
   const { covered, active, repaid } = totals;
   const debt = BigInt(p.debtBalance);
   const blend = BigInt(p.reserves.find(row => row.asset === p.collateralAsset)?.price ?? 0);
-  const supported = debt && blend && p.collateralThreshold != null;
+  const mismatch = marketMismatch(p);
+  const supported = debt && blend && p.collateralThreshold != null && !mismatch;
   $('risk').hidden = !supported;
-  $('planner').hidden = !debt || !BigInt(p.collateralBalance);
+  $('planner').hidden = mismatch || !debt || !BigInt(p.collateralBalance);
   $('risk').setAttribute('aria-label', `${p.collateralSymbol} prices`);
   document.querySelector('#drop-label')?.firstChild &&
     (document.querySelector('#drop-label').firstChild.textContent = `Blend ${p.collateralSymbol} drop (%)`);
   document.querySelector('#payout-label')?.firstChild &&
     (document.querySelector('#payout-label').firstChild.textContent = `Payout (${p.debtSymbol})`);
   text('warning', 'Blend price and the protection feed come from different sources and can differ. A payout may not arrive before liquidation.');
-  if (!debt) {
+  if (mismatch) {
+    const target = collateralMarket(p);
+    const assets = actualCollateral(p);
+    action('No market-matched loan',
+      `This position holds ${assets} as collateral. ${target ? `Switch to ${target.name} to view the supported loan.` : 'Open a new loan with this market’s collateral.'}`,
+      target ? `Switch to ${target.name}` : 'Open loan',
+      target ? () => switchMarket(target.id) : loan);
+  } else if (!debt) {
     action('Open a Blend loan', `Supply ${p.collateralSymbol} as collateral and borrow ${p.debtSymbol} before requesting protection.`, 'Open loan', request);
   } else if (active.length) {
     action('Protection funded', 'Review each vault to enable offline repayment. Debt changes can invalidate an approval.', 'Review vaults', () => browse('owner'));
@@ -117,16 +138,20 @@ function renderBorrower({ position: p, partial }, totals, { request, browse }) {
     const plan = supported ? snapshotPlan(p, {
       dropBps: BigInt(Math.round(drop * 100)), targetBps: 15000n, payout: 0n,
     }) : null;
-    text('headline', headline(p, blend, plan, drop));
+    text('headline', headline(p, blend, plan, drop, mismatch));
     if (plan) setChart(p, blend, plan, drop);
     const health = plan?.stressedHealth ?? p.healthFactor;
     metrics('left', 'Your loan', [
       ['Borrowed', `${number(debt, 7, 3)} ${p.debtSymbol}`, 'debt'],
-    ['Collateral', `${number(p.collateralBalance, 7, 3)} ${p.collateralSymbol}`],
-      [drop ? 'Projected health' : 'Health factor', number(health, p.decimals, 4), 'hf'],
+      [mismatch ? 'Collateral assets' : 'Collateral', mismatch ? actualCollateral(p) :
+        `${number(p.collateralBalance, 7, 3)} ${p.collateralSymbol}`],
+      mismatch ? ['Market pair', 'Not supported here'] :
+        [drop ? 'Projected health' : 'Health factor', number(health, p.decimals, 4), 'hf'],
     ]);
-    $('hf').classList.toggle('negative', health != null && BigInt(health) < 10n ** BigInt(p.decimals));
-    metrics('right', 'Your protection', [
+    if (!mismatch) $('hf').classList.toggle('negative', health != null && BigInt(health) < 10n ** BigInt(p.decimals));
+    metrics('right', 'Your protection', mismatch ? [
+      ['Status', 'Unavailable for this collateral/debt pair'],
+    ] : [
       [`Debt covered · ${p.debtSymbol}`, percent(covered > debt ? debt : covered, debt)],
       [`Payout limit · ${p.debtSymbol}`, usd(covered)],
       [`Payout for health 1.5 · ${p.debtSymbol}`, !plan ? '—' : plan.repayUsdc === 0n ? 'None' :
@@ -135,7 +160,7 @@ function renderBorrower({ position: p, partial }, totals, { request, browse }) {
   };
 }
 
-export function renderOverview(context, { request, browse }) {
+export function renderOverview(context, { request, loan, browse, switchMarket }) {
   const { position: p, rows, address, provider, partial } = context;
   const summary = totals(rows, address, provider, +p.timestamp);
   text('ledger', `Ledger ${p.ledgers[1]}`);
@@ -145,7 +170,7 @@ export function renderOverview(context, { request, browse }) {
   $('risk').hidden = $('planner').hidden = provider;
   if (provider) return renderProvider(context, summary, browse);
 
-  const update = renderBorrower(context, summary, { request, browse });
+  const update = renderBorrower(context, summary, { request, loan, browse, switchMarket });
   const slider = $('drop');
   const field = $('stress').elements.namedItem('drop');
   const move = (value, syncField = true) => {

@@ -96,6 +96,14 @@ export async function send(signer, op) {
 
 export const invoke = (signer, id, method, ...args) => send(signer, new Contract(id).call(method, ...args));
 
+export async function freshFundedAccount(funder, asset, amount) {
+  const account = Keypair.random();
+  await server.requestAirdrop(account.publicKey());
+  const transfer = await invoke(funder, asset, 'transfer', addr(funder.publicKey()),
+    addr(account.publicKey()), i128(amount));
+  return { account, transfer };
+}
+
 export async function view(id, method, ...args) {
   const source = new Account('GCABLEJ34ZMZQ7TQEV5KY6UFRINOAC6LPYK3HWCZR7PVEZTMJHKG5WWP', '0');
   const sim = await server.simulateTransaction(transaction(source, new Contract(id).call(method, ...args)));
@@ -107,13 +115,13 @@ export const balance = (account, asset = usdc) => view(asset, 'balance', addr(ac
 
 // Vaults reject funding once the feed is at or under the trigger, so receipts
 // use a trigger one tick under the live price and wait for the market to cross it.
-export async function nearTrigger(guard) {
-  return (await view(guard, 'quote', sym('XLM')))[0] - 1n;
+export async function nearTrigger(guard, asset = 'XLM') {
+  return (await view(guard, 'quote', sym(asset)))[0] - 1n;
 }
 
-export async function untilTriggered(guard, trigger, minutes = 55) {
+export async function untilTriggered(guard, trigger, asset = 'XLM', minutes = 55) {
   for (let i = 0; i < minutes * 4; i++) {
-    const [price] = await view(guard, 'quote', sym('XLM')).catch(() => []);
+    const [price] = await view(guard, 'quote', sym(asset)).catch(() => []);
     if (price !== undefined && price <= trigger) return price;
     await new Promise(resolve => setTimeout(resolve, 15000));
   }

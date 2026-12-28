@@ -1,4 +1,4 @@
-import { phase } from './portfolio.mjs';
+import { collateralMarket, marketMismatch, phase } from './portfolio.mjs';
 
 export const steps = ['Passkey', 'Assets', 'Loan', 'Policy', 'Premium', 'Funding', 'Offline'];
 
@@ -10,9 +10,17 @@ export function nextStep({ signer, funds, position, rows, partial }, reports) {
   const canClaim = funds?.canClaim ?? true;
   if (!signer) return [0, 'Connect or create a passkey to manage your own loan.', 'Connect passkey', 'account'];
   if (!funds) return [1, 'Could not read your balances.', 'Refresh balances', 'refresh'];
+  if (marketMismatch(position)) {
+    const target = collateralMarket(position);
+    return [2, `This position is not backed by ${collateral} in this market.`,
+      target ? `Switch to ${target.name}` : 'Open loan', target ? 'switchMarket' : 'loan', target];
+  }
   if (!debtBalance) {
     if (!funds.claimed && !collateralBalance) {
-      if (!canClaim) return [1, `Obtain ${collateral} collateral and ${debt} from Blend’s testnet faucet.`, 'Check balances', 'refresh'];
+      if (!canClaim) {
+        const label = `Get testnet ${collateral} from Blend's faucet ↗`;
+        return [1, label, label, 'blendFaucet'];
+      }
       return funds.stocked ? [1, `Receive 50 ${collateral} and 5 Blend ${debt} on testnet.`, 'Claim assets', 'grant'] :
         [1, 'The faucet is empty. Check again before borrowing.', 'Check faucet', 'refresh'];
     }

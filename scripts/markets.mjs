@@ -160,4 +160,4 @@ await deployFactory(weth);
 
 console.log('Markets', JSON.stringify(deployment.markets.map(({ id, pool: marketPool, guard, factory, transactions }) => ({
   id, pool: marketPool, guard, factory, transactions,
-})), null, 2));
+})), (_, value) => typeof value === 'bigint' ? value.toString() : value, 2));

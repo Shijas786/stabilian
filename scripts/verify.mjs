@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { Address, Networks, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import deployment from '../deployment.json' with { type: 'json' };
 import evidence from '../evidence.json' with { type: 'json' };
@@ -8,6 +8,7 @@ import { balance, server, view } from './stellar.mjs';
 import { checkApproval } from '../lib/keeper.mjs';
 import { registeredVault } from '../lib/vault.mjs';
 import crash from '../crash-evidence.json' with { type: 'json' };
+import { defaultMarket, markets } from '../lib/markets.mjs';
 
 const { uploads, deployments } = deployment;
 assert.equal(evidence.factory, deployments.factory.address);
@@ -157,3 +158,106 @@ for (const [flag, path] of [['--offline', 'offline-evidence.json'], ['--health',
   }
 }
 console.log('Verified contract code, transaction inclusion, payment references and final vault states.');
+
+if (process.argv.includes('--markets')) {
+  let found = false;
+  for (const market of markets) {
+    const suffix = market.id === defaultMarket.id ? '' : `-${market.id}`;
+    const standardPath = market.id === defaultMarket.id ? null : `evidence${suffix}.json`;
+    if (standardPath && existsSync(standardPath)) {
+      found = true;
+      const record = JSON.parse(readFileSync(standardPath, 'utf8'));
+      assert.equal(record.marketId, market.id);
+      assert.equal(record.pool, market.pool);
+      assert.equal(record.factory, market.factory);
+      assert.equal(record.guard, market.guard);
+      for (const [name, address, upload] of [
+        ['factory', market.factory, 'factory'], ['oracle guard', market.guard, 'oracle_guard'],
+      ]) {
+        const wasm = await server.getContractWasmByContractId(address);
+        assert.equal(createHash('sha256').update(wasm).digest('hex'), uploads[upload].wasmHash);
+        console.log(name, address);
+      }
+      for (const { hash, ledger } of Object.values(record.transactions)) await receipt(hash, ledger);
+      for (const [name, row, status] of [
+        ['triggered', record.triggered, 'Triggered'], ['expiring', record.expiring, 'Expired'],
+      ]) {
+        const state = await view(row.policy, 'get');
+        const references = await view(row.policy, 'payment_refs');
+        assert.deepEqual(references, row.references);
+        for (const [index, reference] of references.entries()) {
+          const raw = Buffer.from(StrKey.decodeMuxedContract(reference));
+          assert.equal(StrKey.encodeContract(raw.subarray(0, 32)), row.policy);
+          assert.equal(raw.readBigUInt64BE(32), BigInt(index + 1));
+        }
+        assert.equal(state.status[0], status);
+        assert.equal(state.provider, record.provider);
+        assert.equal(state.terms.borrower, record.borrower);
+        assert.equal(state.terms.market.pool, market.pool);
+        assert.equal(state.terms.market.collateral, market.collateral);
+        assert.equal(state.terms.market.payout_asset, market.debt);
+        assert.equal(state.terms.market.oracle_guard, market.guard);
+        assert.equal(state.terms.market.oracle_asset, market.oracleAsset);
+        assert.equal(state.repaid, status === 'Triggered' ? BigInt(row.terms.payout) : 0n);
+        assert.equal(await balance(row.policy, market.debt), 0n);
+        await receipt(record.transactions[`${name}Create`].hash,
+          record.transactions[`${name}Create`].ledger);
+      }
+      assert.ok(BigInt(record.triggered.before) > BigInt(record.triggered.after));
+      assert.equal(BigInt(record.expiring.providerAfter) - BigInt(record.expiring.providerFunded),
+        BigInt(record.expiring.terms.payout));
+    }
+    for (const [file, health] of [
+      [`offline-evidence${suffix}.json`, false], [`health-evidence${suffix}.json`, true],
+    ]) {
+      if (!existsSync(file)) continue;
+      found = true;
+      const record = JSON.parse(readFileSync(file, 'utf8'));
+      assert.equal(record.marketId, market.id);
+      assert.equal(record.pool, market.pool);
+      assert.equal(record.factory, market.factory);
+      assert.equal(record.guard, market.guard);
+      if (record.borrowerFunding) await receipt(record.borrowerFunding.transfer.hash,
+        record.borrowerFunding.transfer.ledger);
+      if (record.opening) await receipt(record.opening.hash, record.opening.ledger);
+      for (const row of health ? [record.refund] : [record.repayment, record.refund]) {
+        const triggered = row === record.repayment;
+        for (const tx of [row.create, row.deposit, row.fund]) await receipt(tx.hash, tx.ledger);
+        const state = await registeredVault(row.index, row.vault);
+        assert.equal(state.status[0], triggered ? 'Triggered' : 'Expired');
+        assert.equal(state.terms.borrower, record.owner);
+        assert.equal(state.provider, record.provider);
+        assert.equal(state.terms.market.pool, market.pool);
+        assert.equal(state.terms.market.collateral, market.collateral);
+        assert.equal(state.terms.market.payout_asset, market.debt);
+        assert.equal(state.terms.market.oracle_guard, market.guard);
+        assert.equal(state.terms.market.oracle_asset, market.oracleAsset);
+        assert.equal(await balance(row.vault, market.debt), 0n);
+        if (health) {
+          assert.ok(state.terms.trigger_price < 0n);
+          const funding = await receipt(row.fund.hash, row.fund.ledger);
+          const op = TransactionBuilder.fromXDR(funding.envelope_xdr, Networks.TESTNET).operations[0];
+          assert.equal(op.func.invokeContract.functionName.toString(), 'fund_health');
+        }
+        const tx = await receipt(row.result.hash, row.result.ledger);
+        const envelope = TransactionBuilder.fromXDR(tx.envelope_xdr, Networks.TESTNET);
+        const inner = envelope.innerTransaction ?? envelope;
+        assert.equal(inner.source, row.result.source);
+        assert.notEqual(inner.source, record.owner);
+        const { func, auth } = inner.operations[0];
+        assert.equal(Address.fromScAddress(func.invokeContract.contractAddress).toString(), row.vault);
+        assert.equal(func.invokeContract.functionName.toString(), triggered ? 'settle' : 'expire');
+        if (triggered) {
+          assert.equal(await checkApproval(auth[0].toXdr('base64'), row.vault,
+            state.terms, row.result.ledger - 1), row.expiration);
+          assert.ok(BigInt(row.after) < BigInt(row.before));
+        } else {
+          assert.equal(auth.length, 0);
+          assert.equal(row.after, row.before);
+          assert.equal(BigInt(row.providerAfter) - BigInt(row.providerBefore), BigInt(row.locked));
+        }
+      }
+    }
+  }
+  if (!found) console.log('No per-market evidence files found.');
+}

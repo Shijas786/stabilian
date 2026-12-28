@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scValToNative } from '@stellar/stellar-sdk';
-import { amount, number, phase, policyTerms, repaymentLimit, totals } from '../client/portfolio.mjs';
+import {
+  amount, collateralMarket, marketMismatch, number, phase, policyTerms, repaymentLimit, totals,
+} from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 import { nextStep } from '../client/guide.mjs';
@@ -49,6 +51,38 @@ test('the guide offers repayment review through the last second of price grace o
   assert.deepEqual(nextStep(ctx).slice(3), ['inspect', row]);
   ctx.position.timestamp++;
   assert.equal(nextStep(ctx)[3], 'requestPolicy');
+});
+
+test('a position with collateral for another market is directed to its matching market', () => {
+  const weth = {
+    marketId: 'testnet-weth', debtBalance: '390000000', collateralBalance: '0',
+    collateralSymbol: 'wETH', debtSymbol: 'USDC',
+    reserves: [
+      { asset: deployment.markets[0].collateral, supplied: 1000n * 10000000n, borrowed: 0n },
+      { asset: deployment.markets[0].debt, supplied: 0n, borrowed: 390000000n },
+    ],
+  };
+  assert.equal(marketMismatch(weth), true);
+  assert.equal(collateralMarket(weth).id, 'testnet-xlm');
+  const step = nextStep({
+    signer: 'owner', funds: { canClaim: false, collateral: '0' },
+    position: weth, rows: [],
+  });
+  assert.equal(step[2], 'Switch to XLM loans · Blend TestnetV2 pool');
+  assert.equal(step[3], 'switchMarket');
+});
+
+test('a market without a faucet sends the first-loan guide to Blend’s faucet', () => {
+  const step = nextStep({
+    signer: 'owner', funds: { canClaim: false, claimed: false, collateral: '0' },
+    position: {
+      marketId: 'testnet-weth', collateralSymbol: 'wETH', debtSymbol: 'USDC',
+      debtBalance: '0', collateralBalance: '0',
+    },
+    rows: [],
+  });
+  assert.equal(step[2], "Get testnet wETH from Blend's faucet ↗");
+  assert.equal(step[3], 'blendFaucet');
 });
 
 test('amounts round trip without losing the smallest unit', () => {

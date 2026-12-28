@@ -1,5 +1,5 @@
 import { health7, pairOnly, maxMinutes } from '../lib/underwriting.mjs';
-import { defaultMarket, marketById } from '../lib/markets.mjs';
+import { defaultMarket, marketById, markets } from '../lib/markets.mjs';
 
 export const units = 10000000n;
 export const now = () => Math.floor(Date.now() / 1000);
@@ -27,6 +27,24 @@ export function repaymentLimit(debt, available) {
   const owed = BigInt(debt);
   const buffered = owed + (owed + 999n) / 1000n;
   return buffered < balance ? buffered : balance;
+}
+
+export function marketMismatch(position, market = marketById(position.marketId) ?? defaultMarket) {
+  if (!Array.isArray(position.reserves)) return false;
+  const debt = BigInt(position.debtBalance ?? position.usdcDebt ?? 0);
+  const collateral = BigInt(position.collateralBalance ?? position.xlmCollateral ?? 0);
+  return debt > 0n && (!collateral || !pairOnly(position, market));
+}
+
+export function collateralMarket(position, market = marketById(position.marketId) ?? defaultMarket) {
+  const held = new Set((position.reserves ?? [])
+    .filter(row => BigInt(row.supplied) > 0n).map(row => row.asset));
+  return markets.find(candidate => candidate.id !== market.id && candidate.debt === market.debt &&
+    held.has(candidate.collateral)) ?? null;
+}
+
+export function heldCollateral(position) {
+  return (position.reserves ?? []).filter(row => BigInt(row.supplied) > 0n);
 }
 
 export function phase({ state }, time = now()) {

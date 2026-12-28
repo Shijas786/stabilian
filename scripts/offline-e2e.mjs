@@ -4,26 +4,48 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Networks, TransactionBuilder, authorizeEntry } from '@stellar/stellar-sdk';
 import { settlement, unsignedEntry } from '../client/settlement.mjs';
 import { fundingArgs } from '../client/offer.mjs';
-import deployment from '../deployment.json' with { type: 'json' };
+import { defaultMarket, marketById } from '../lib/markets.mjs';
 import {
-  addr, balance, bytes, i128, invoke, market, pool, roles, server, struct, sym,
-  u64, unit, usdc, view, write, nearTrigger,
+  addr, balance, bytes, freshFundedAccount, i128, invoke, market, roles, server, struct, sym,
+  u32, u64, unit, vec, view, write, nearTrigger,
 } from './stellar.mjs';
 
-const { borrower, provider } = roles();
+const marketFlag = process.argv.indexOf('--market');
+if (marketFlag >= 0 && !process.argv[marketFlag + 1]) throw new Error('Expected a market id after --market');
+const selectedMarket = marketFlag < 0 ? defaultMarket : marketById(process.argv[marketFlag + 1]);
+if (!selectedMarket) throw new Error('Unknown market id after --market');
+const { borrower: borrowerRole, provider } = roles();
+const { account: borrower, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
+  await freshFundedAccount(borrowerRole, selectedMarket.collateral, 4_000_000n) :
+  { account: borrowerRole, transfer: null };
 const owner = borrower.publicKey();
-const { guard, factory } = deployment.deployments;
-const index = (await view(pool, 'get_reserve', addr(usdc))).config.index;
+const pool = selectedMarket.pool;
+const { guard, factory } = selectedMarket;
+const index = (await view(pool, 'get_reserve', addr(selectedMarket.debt))).config.index;
 const shares = async () => (await view(pool, 'get_positions', addr(owner))).liabilities[index] ?? 0n;
-const record = { owner, provider: provider.publicKey(), pool };
+const record = {
+  marketId: selectedMarket.id, owner, provider: provider.publicKey(), pool, guard, factory,
+};
+if (transfer) record.borrowerFunding = { address: owner, transfer };
 const health = process.argv.includes('--health');
-const save = () => write(health ? 'health-evidence.json' : 'offline-evidence.json', record);
+const suffix = selectedMarket.id === defaultMarket.id ? '' : `-${selectedMarket.id}`;
+const save = () => write(health ? `health-evidence${suffix}.json` : `offline-evidence${suffix}.json`, record);
 const watch = new URL('/api/watch', process.env.SHIELD_ORIGIN ?? 'https://stabilian.vercel.app');
+
+if ((await shares()) === 0n) {
+  const collateralAmount = selectedMarket.collateralSymbol === 'wETH' ? 4_000_000n : 1000n * unit;
+  const tx = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
+    struct({ address: addr(selectedMarket.collateral), request_type: u32(2), amount: i128(collateralAmount) }),
+    struct({ address: addr(selectedMarket.debt), request_type: u32(4), amount: i128(60n * unit) }),
+  ));
+  record.opening = { collateral: collateralAmount, debt: 60n * unit, ...tx };
+  save();
+}
 
 async function create(label, trigger, duration) {
   const now = Number((await server.getLatestLedger()).closeTime);
   const terms = struct({
-    borrower: addr(owner), market: market(guard.address), premium: i128(unit / 10n),
+    borrower: addr(owner), market: market(guard, selectedMarket), premium: i128(unit / 10n),
     max_payout: i128(unit), trigger_price: i128(trigger), funding_deadline: u64(now + 90),
     expires_at: u64(now + duration), expiry_grace_period: u64(10),
   });
@@ -35,7 +57,7 @@ async function create(label, trigger, duration) {
   row.deposit = await invoke(borrower, vault, 'deposit_premium');
   row.approvedAt = (await server.getLatestLedger()).sequence;
   row.expiration = row.approvedAt + duration + 60;
-  const root = settlement(vault, owner, unit);
+  const root = settlement(vault, owner, unit, false, selectedMarket);
   const signed = await authorizeEntry(unsignedEntry(owner, root, row.expiration),
     borrower, row.expiration, Networks.TESTNET);
   save();
@@ -50,9 +72,9 @@ async function create(label, trigger, duration) {
   }
   row.fund = await invoke(provider, vault, ...fundingArgs(record.provider, trigger, row.plan?.minimum));
   assert.ok(row.approvedAt < row.fund.ledger);
-  row.locked = await balance(vault);
+  row.locked = await balance(vault, selectedMarket.debt);
   row.before = await shares();
-  row.providerBefore = await balance(provider.publicKey());
+  row.providerBefore = await balance(provider.publicKey(), selectedMarket.debt);
   save();
   const response = await fetch(watch, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -86,8 +108,8 @@ async function confirm({ row, signed }, expected) {
     row.result = { hash: event.txHash, ledger: receipt.ledger, source: inner.source,
       status: expected, price: policy.settlement_price, repaid: policy.repaid };
     row.after = await shares();
-    row.providerAfter = await balance(provider.publicKey());
-    row.remaining = await balance(vault);
+    row.providerAfter = await balance(provider.publicKey(), selectedMarket.debt);
+    row.remaining = await balance(vault, selectedMarket.debt);
     assert.equal(row.remaining, 0n);
     if (expected === 'Triggered') {
       assert.equal(inner.operations[0].auth[0].toXdr('hex'), signed.toXdr('hex'));
@@ -107,8 +129,8 @@ async function confirm({ row, signed }, expected) {
 if (health) {
   await confirm(await create('refund', -11000000n, 120), 'Expired');
 } else {
-  record.price = await view(guard.address, 'price', sym('XLM'));
+  record.price = await view(guard, 'price', sym(selectedMarket.oracleAsset));
   // The worker repays when the live feed next ticks under the trigger.
-  await confirm(await create('repayment', await nearTrigger(guard.address), 3600), 'Triggered');
+  await confirm(await create('repayment', await nearTrigger(guard, selectedMarket.oracleAsset), 3600), 'Triggered');
   await confirm(await create('refund', record.price / 2n, 120), 'Expired');
 }

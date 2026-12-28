@@ -63,6 +63,7 @@ function history() {
 function marketPicker() {
   $('market-picker').replaceChildren(...markets.map(market => {
     const control = button(market.shortName, () => selectMarket(market.id));
+    control.title = market.name;
     control.setAttribute('aria-pressed', String(market.id === activeMarket.id));
     return control;
   }));
@@ -226,7 +227,7 @@ function request() {
 }
 
 function grant() {
-  if (!activeMarket.faucet) return show('No market faucet', el('p', 'This market has no configured faucet. Use Blend’s testnet faucet for its collateral and debt assets.'));
+  if (!activeMarket.faucet) return window.open('https://testnet.blend.capital', '_blank', 'noopener');
   review('Claim testnet assets', [['Receive XLM', '50'], ['Receive Blend USDC', '5']],
     'One grant per address. These tokens have no monetary value.', (w, owner) => claim(w, owner, activeMarket));
 }
@@ -244,19 +245,34 @@ function guide(context, reports) {
   }));
   const next = $('next');
   next.textContent = label;
-  next.onclick = { account, refresh, grant, loan, requestPolicy,
-    inspect: () => inspect(row, context), monitor: () => $('monitor').scrollIntoView() }[action];
+  next.onclick = action === 'blendFaucet' ?
+    () => window.open('https://testnet.blend.capital', '_blank', 'noopener') :
+    action === 'switchMarket' ? () => selectMarket(row.id) :
+      { account, refresh, grant, loan, requestPolicy,
+        inspect: () => inspect(row, context), monitor: () => $('monitor').scrollIntoView() }[action];
 }
 
 function actions({ provider, funds, position }) {
   const buttons = [];
   if (!signer && provider) buttons.push(button('Get started ↗', account, 'primary'));
   if (signer && funds?.canClaim && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', grant, 'primary'));
+  if (signer && funds && !funds.canClaim && !BigInt(position.debtBalance)) {
+    const faucet = link(`Get testnet ${activeMarket.collateralSymbol} from Blend's faucet ↗`, 'https://testnet.blend.capital');
+    faucet.className = 'primary action-link';
+    buttons.push(faucet);
+  }
   if (!provider && funds) {
-    buttons.push(!BigInt(position.debtBalance) ? button('Open loan', loan, 'primary') :
-      button('Request protection', requestPolicy, 'primary'));
-    buttons.push(button(`Add ${activeMarket.collateralSymbol}`, () => adjust('addCollateral')));
-    if (BigInt(position.debtBalance)) buttons.push(button(`Repay ${activeMarket.debtSymbol}`, () => adjust('repayUsdc')));
+    const mismatch = marketMismatch(position);
+    if (mismatch) {
+      const target = collateralMarket(position);
+      buttons.push(target ? button(`Switch to ${target.name}`, () => selectMarket(target.id), 'primary') :
+        button('Open loan', loan, 'primary'));
+    } else {
+      buttons.push(!BigInt(position.debtBalance) ? button('Open loan', loan, 'primary') :
+        button('Request protection', requestPolicy, 'primary'));
+      buttons.push(button(`Add ${activeMarket.collateralSymbol}`, () => adjust('addCollateral')));
+      if (BigInt(position.debtBalance)) buttons.push(button(`Repay ${activeMarket.debtSymbol}`, () => adjust('repayUsdc')));
+    }
   }
   $('actions').replaceChildren(...buttons);
 }
@@ -320,7 +336,7 @@ async function refresh() {
     snapshot = { ...vaults, position, funds, address: owner, provider, signer, wallet, review, account, refresh };
     text('available', funds ? `${number(funds.collateral)} ${activeMarket.collateralSymbol} · ${number(funds.debt ?? funds.usdc)} ${activeMarket.debtSymbol} available${!funds.canClaim ? ' · No market faucet' : !funds.claimed && !funds.stocked ? ' · Faucet empty' : ''}` :
       signer || provider ? 'Balance unavailable. Refresh to retry.' : 'Connect a passkey to manage your own position.');
-    renderOverview(snapshot, { request, browse });
+    renderOverview(snapshot, { request, loan, browse, switchMarket: selectMarket });
     actions(snapshot);
     renderVaults(snapshot);
     guide(snapshot);
