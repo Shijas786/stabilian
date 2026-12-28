@@ -13,6 +13,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { writeFileSync } from 'node:fs';
+import { portfolio } from '../lib/plan.mjs';
 
 export const server = new rpc.Server('https://soroban-testnet.stellar.org');
 // The public RPC sheds simulations under load ("preflight queue full"); a short retry clears it.
@@ -99,6 +100,11 @@ export async function send(signer, op) {
 export const invoke = (signer, id, method, ...args) => send(signer, new Contract(id).call(method, ...args));
 
 export async function freshFundedAccount(funder, market, amount) {
+  const available = await view(market.collateral, 'balance', addr(funder.publicKey()));
+  if (available < amount) {
+    const format = value => `${value / unit}.${String(value % unit).padStart(7, '0')}`;
+    throw new Error(`Borrower role has ${format(available)} ${market.collateralSymbol}; ${format(amount)} required.`);
+  }
   const account = Keypair.random();
   await server.requestAirdrop(account.publicKey());
   const response = await fetch(`https://horizon-testnet.stellar.org/accounts/${funder.publicKey()}`);
@@ -128,6 +134,29 @@ export async function view(id, method, ...args) {
   const sim = await server.simulateTransaction(transaction(source, new Contract(id).call(method, ...args)));
   if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
   return scValToNative(sim.result.retval);
+}
+
+export async function projectedHealth(market, owner, debtAmount) {
+  const [positions, { oracle }, collateral, debt] = await Promise.all([
+    view(market.pool, 'get_positions', addr(owner)),
+    view(market.pool, 'get_config'),
+    view(market.pool, 'get_reserve', addr(market.collateral)),
+    view(market.pool, 'get_reserve', addr(market.debt)),
+  ]);
+  const debtShares = (debtAmount * 1_000_000_000_000n + debt.data.d_rate - 1n) / debt.data.d_rate;
+  const [decimals, collateralQuote, debtQuote, ledger] = await Promise.all([
+    view(oracle, 'decimals'),
+    view(oracle, 'lastprice', vec(sym('Stellar'), addr(market.collateral))),
+    view(oracle, 'lastprice', vec(sym('Stellar'), addr(market.debt))),
+    server.getLatestLedger(),
+  ]);
+  const rows = [
+    { reserve: collateral, quote: collateralQuote, b: positions.collateral[collateral.config.index] ?? 0n,
+      d: positions.liabilities[collateral.config.index] ?? 0n },
+    { reserve: debt, quote: debtQuote, b: positions.collateral[debt.config.index] ?? 0n,
+      d: (positions.liabilities[debt.config.index] ?? 0n) + debtShares },
+  ];
+  return portfolio(rows, decimals, BigInt(ledger.closeTime), market).healthFactor;
 }
 
 export const balance = (account, asset = usdc) => view(asset, 'balance', addr(account));

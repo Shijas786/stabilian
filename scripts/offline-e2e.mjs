@@ -6,7 +6,7 @@ import { settlement, unsignedEntry } from '../client/settlement.mjs';
 import { fundingArgs } from '../client/offer.mjs';
 import { defaultMarket, marketById } from '../lib/markets.mjs';
 import {
-  addr, balance, bytes, freshFundedAccount, i128, invoke, market, roles, server, struct, sym,
+  addr, balance, bytes, freshFundedAccount, i128, invoke, market, projectedHealth, roles, server, struct, sym,
   u32, u64, unit, vec, view, write, nearTrigger,
 } from './stellar.mjs';
 
@@ -16,7 +16,7 @@ const selectedMarket = marketFlag < 0 ? defaultMarket : marketById(process.argv[
 if (!selectedMarket) throw new Error('Unknown market id after --market');
 const { borrower: borrowerRole, provider } = roles();
 const { account: borrower, trustline, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
-  await freshFundedAccount(borrowerRole, selectedMarket, 4_000_000n) :
+  await freshFundedAccount(borrowerRole, selectedMarket, 500_000n) :
   { account: borrowerRole, trustline: null, transfer: null };
 const owner = borrower.publicKey();
 const pool = selectedMarket.pool;
@@ -33,12 +33,26 @@ const save = () => write(health ? `health-evidence${suffix}.json` : `offline-evi
 const watch = new URL('/api/watch', process.env.SHIELD_ORIGIN ?? 'https://stabilian.vercel.app');
 
 if ((await shares()) === 0n) {
-  const collateralAmount = selectedMarket.collateralSymbol === 'wETH' ? 4_000_000n : 1000n * unit;
-  const tx = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
-    struct({ address: addr(selectedMarket.collateral), request_type: u32(2), amount: i128(collateralAmount) }),
-    struct({ address: addr(selectedMarket.debt), request_type: u32(4), amount: i128(60n * unit) }),
-  ));
-  record.opening = { collateral: collateralAmount, debt: 60n * unit, ...tx };
+  const collateralAmount = selectedMarket.collateralSymbol === 'wETH' ? 500_000n : 1000n * unit;
+  if (selectedMarket.collateralSymbol === 'wETH') {
+    record.openingSupply = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
+      struct({ address: addr(selectedMarket.collateral), request_type: u32(2), amount: i128(collateralAmount) }),
+    ));
+    let health = await projectedHealth(selectedMarket, owner, 60n * unit);
+    const debtAmount = health < 2n * unit ? 30n * unit : 60n * unit;
+    if (debtAmount !== 60n * unit) health = await projectedHealth(selectedMarket, owner, debtAmount);
+    assert.ok(health >= 2n * unit, 'Projected Blend health is below 2 even at a 30 USDC borrow.');
+    const tx = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
+      struct({ address: addr(selectedMarket.debt), request_type: u32(4), amount: i128(debtAmount) }),
+    ));
+    record.opening = { collateral: collateralAmount, debt: debtAmount, projectedHealth: health, ...tx };
+  } else {
+    const tx = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
+      struct({ address: addr(selectedMarket.collateral), request_type: u32(2), amount: i128(collateralAmount) }),
+      struct({ address: addr(selectedMarket.debt), request_type: u32(4), amount: i128(60n * unit) }),
+    ));
+    record.opening = { collateral: collateralAmount, debt: 60n * unit, ...tx };
+  }
   save();
 }
 

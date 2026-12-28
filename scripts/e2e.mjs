@@ -20,6 +20,7 @@ import {
   u64,
   nearTrigger,
   untilTriggered,
+  projectedHealth,
   unit,
   vec,
   view,
@@ -32,7 +33,7 @@ const selectedMarket = marketFlag < 0 ? defaultMarket : marketById(process.argv[
 if (!selectedMarket) throw new Error('Unknown market id after --market');
 const { borrower: borrowerRole, provider } = roles();
 const { account: borrower, trustline, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
-  await freshFundedAccount(borrowerRole, selectedMarket, 4_000_000n) :
+  await freshFundedAccount(borrowerRole, selectedMarket, 500_000n) :
   { account: borrowerRole, trustline: null, transfer: null };
 const owner = borrower.publicKey();
 const seller = provider.publicKey();
@@ -82,19 +83,31 @@ const reserve = await view(pool, 'get_reserve', addr(selectedMarket.debt));
 const outstanding = (await debt()) * reserve.data.d_rate / 1_000_000_000_000n;
 if (outstanding <= payout * 2n) {
   const collateralAmount = outstanding ? 0n :
-    selectedMarket.collateralSymbol === 'wETH' ? 4_000_000n : 1000n * unit;
-  result.opening = { collateral: collateralAmount, borrow: 60n * unit - outstanding };
-  await act(
-    'open',
-    borrower,
-    pool,
-    'submit',
-    addr(owner),
-    addr(owner),
-    addr(owner),
-    vec(...(collateralAmount ? [request(selectedMarket.collateral, 2, collateralAmount)] : []),
-      request(selectedMarket.debt, 4, result.opening.borrow)),
-  );
+    selectedMarket.collateralSymbol === 'wETH' ? 500_000n : 1000n * unit;
+  if (selectedMarket.collateralSymbol === 'wETH' && !outstanding) {
+    await act('supplyCollateral', borrower, pool, 'submit', addr(owner), addr(owner), addr(owner),
+      vec(request(selectedMarket.collateral, 2, collateralAmount)));
+    let health = await projectedHealth(selectedMarket, owner, 60n * unit);
+    const borrow = health < 2n * unit ? 30n * unit : 60n * unit;
+    if (borrow !== 60n * unit) health = await projectedHealth(selectedMarket, owner, borrow);
+    assert.ok(health >= 2n * unit, 'Projected Blend health is below 2 even at a 30 USDC borrow.');
+    result.opening = { collateral: collateralAmount, borrow, projectedHealth: health };
+    await act('borrow', borrower, pool, 'submit', addr(owner), addr(owner), addr(owner),
+      vec(request(selectedMarket.debt, 4, borrow)));
+  } else {
+    result.opening = { collateral: collateralAmount, borrow: 60n * unit - outstanding };
+    await act(
+      'open',
+      borrower,
+      pool,
+      'submit',
+      addr(owner),
+      addr(owner),
+      addr(owner),
+      vec(...(collateralAmount ? [request(selectedMarket.collateral, 2, collateralAmount)] : []),
+        request(selectedMarket.debt, 4, result.opening.borrow)),
+    );
+  }
 }
 result.initialPosition = await position();
 assert.ok((await debt()) > 0n);
