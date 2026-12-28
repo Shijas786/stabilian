@@ -147,7 +147,7 @@ function adjust(action, suggested) {
 function actions({ provider, funds, position }) {
   const buttons = [];
   if (!signer) buttons.push(button('Get started ↗', account, 'primary'));
-  if (funds && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', () =>
+  if (signer && funds && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', () =>
     review('Claim testnet assets', [['Receive XLM', '50'], ['Receive Blend USDC', '5']],
       'One grant per address. These tokens have no monetary value.', claim), 'primary'));
   if (provider) buttons.push(button('Browse requests ↓', () => {

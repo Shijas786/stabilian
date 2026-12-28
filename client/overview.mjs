@@ -3,6 +3,7 @@ import { number, price, phase, totals } from './portfolio.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { $(id).textContent = value; };
+const count = (n, label) => `${n} ${label}${n === 1 ? '' : 's'}`;
 const tabs = [...document.querySelectorAll('.jump')];
 let index = 0, timer;
 
@@ -21,7 +22,8 @@ function cycle(play) {
   tabs.forEach(tab => tab.classList.toggle('running', play));
   text('play', play ? 'Ⅱ' : '▶');
   $('play').setAttribute('aria-label', play ? 'Pause metrics' : 'Cycle through metrics');
-  document.body.classList.toggle('still', !play);
+  $('play').setAttribute('aria-pressed', String(play));
+  document.querySelector('.circuit').classList.toggle('running', play);
 }
 
 export function startOverview() {
@@ -29,13 +31,15 @@ export function startOverview() {
   $('play').onclick = () => cycle(!timer);
   showScene(0);
   cycle(false);
-  $('ticks').innerHTML = Array.from({ length: 80 }, (_, k) =>
-    `<path d="M180 3v${k % 5 === 0 ? 23 : 19}" stroke="#c6d4e9" stroke-linecap="round" stroke-width="3.7" transform="rotate(${-90 + 180 * k / 79} 180 163)"/>`).join('');
+  $('threads').innerHTML = Array.from({ length: 56 }, (_, i) =>
+    `<path d="M-20 ${15 + 3 * i} C80 ${228 - 2 * i} 150 ${210 + i} 280 175 S470 ${-110 + 6 * i} 580 ${124 - 1.8 * i}"/>`).join('');
+  $('ticks').innerHTML = Array.from({ length: 81 }, (_, k) =>
+    `<path class="${k % 8 ? '' : 'major'}" d="M180 3v${k % 8 ? 16 : 23}" stroke-width="3.3" transform="rotate(${-90 + 180 * k / 80} 180 163)"/>`).join('');
   $('dots').innerHTML = '<i></i>'.repeat(24);
 }
 
 export function renderOverview({ position: p, rows, address, provider, partial, funds }) {
-  const { active, covered, locked, premium, repaid } = totals(rows, address, provider, +p.timestamp);
+  const { mine, active, covered, locked, premium, repaid } = totals(rows, address, provider, +p.timestamp);
   const open = rows.filter(r => phase(r, +p.timestamp) === 'Open' && r.state.terms.borrower !== address);
   const denominator = provider ? funds && BigInt(funds.usdc) + locked : BigInt(p.usdcDebt);
   const ratio = denominator ? Math.min(1, Number(provider ? locked : covered) / Number(denominator)) : 0;
@@ -47,7 +51,8 @@ export function renderOverview({ position: p, rows, address, provider, partial, 
   const label = !provider && p.liquidatable ? 'At risk' : partial ? 'Partial data' : provider ? 'Provider' :
     !BigInt(p.usdcDebt) ? 'No USDC debt' : !active.length ? 'Uncovered' : ratio < 1 ? 'Partial cover' : 'Funded';
   text('status', label);
-  $('status').classList.toggle('warn', partial || !provider && (p.liquidatable || !active.length));
+  $('status').classList.toggle('warn', partial || !provider && (p.liquidatable || (BigInt(p.usdcDebt) > 0n && !active.length)));
+  $('hf').closest('.tile').classList.toggle('risk', !provider && p.liquidatable);
   text('ledger', `Ledger ${p.ledgers[1]}`);
   text('gaugeTitle', provider ? 'USDC committed' : 'Debt covered');
   tabs[0].firstChild.nodeValue = provider ? 'Capital' : 'Coverage';
@@ -55,7 +60,7 @@ export function renderOverview({ position: p, rows, address, provider, partial, 
   const angle = Math.PI * ratio;
   $('dot').setAttribute('cx', 180 - Math.cos(angle) * 129);
   $('dot').setAttribute('cy', 163 - Math.sin(angle) * 129);
-  [...$('ticks').children].forEach((tick, i) => tick.setAttribute('stroke', i < ratio * 80 ? '#284e98' : '#c6d4e9'));
+  [...$('ticks').children].forEach((tick, i) => tick.classList.toggle('lit', i < ratio * 81));
   text('price', price(p.market?.price));
   text('freshness', p.market ? `Latest feed update · ${new Date(+p.market.timestamp * 1000).toLocaleString()}` : 'Price unavailable');
   text('threshold', price(p.xlmThreshold, p.decimals));
@@ -69,13 +74,17 @@ export function renderOverview({ position: p, rows, address, provider, partial, 
   text('rightLabel', provider ? 'Repaid' : 'Health factor');
   text('debt', number(provider ? premium : p.usdcDebt, 7, 3));
   text('hf', provider ? number(repaid, 7, 3) : number(p.healthFactor, p.decimals, 4));
-  text('hfsub', provider ? 'USDC to Blend' : p.liquidatable ? 'Liquidatable' : 'Below 1 = at risk');
+  text('hfsub', provider ? 'USDC to Blend' : p.liquidatable ? 'Liquidatable' : health == null ? 'Not applicable' : 'Below 1 = at risk');
   text('debtsub', provider ? 'USDC received' : 'USDC borrowed');
+  $('meter').parentElement.hidden = $('dots').hidden = provider;
+  $('premiumCount').hidden = $('payoutCount').hidden = !provider;
+  text('premiumCount', `${count(mine.length, 'vault')} funded`);
+  text('payoutCount', count(mine.filter(row => BigInt(row.state.repaid) > 0n).length, 'payout'));
   $('meter').style.width = `${percent}%`;
-  const strength = provider ? ratio : Math.min(1, (health ?? 0) / 2);
+  const strength = Math.min(1, (health ?? 0) / 2);
   [...$('dots').children].forEach((dot, i) => dot.classList.toggle('hit', i < strength * 24));
-  text('liquidation', provider ? `${active.length} active vaults` : `Liquidation · ${price(p.xlmThreshold, p.decimals)}`);
-  text('collateral', provider ? `${open.length} requests` : `${number(p.xlmCollateral, 7, 3)} XLM collateral`);
+  text('liquidation', provider ? count(active.length, 'active vault') : `Liquidation · ${price(p.xlmThreshold, p.decimals)}`);
+  text('collateral', provider ? count(open.length, 'open request') : `${number(p.xlmCollateral, 7, 3)} XLM collateral`);
   text('buffer', `${buffer != null && buffer >= 0 ? `XLM can fall about ${buffer}% on Blend before the threshold. ` : ''}Blend price: ${price(blend, p.decimals)}. Protection feed: ${price(p.market?.price)}. These can diverge. A payout may not arrive before liquidation.`);
   text('headline', provider ? 'Fund a request' : p.liquidatable ? 'Below the liquidation threshold' :
     !BigInt(p.usdcDebt) ? 'Open a Blend position' : active.length ? 'Protection funded' : 'Protect this position');

@@ -148,11 +148,17 @@ export function renderVaults(context) {
   $('list').replaceChildren(...selected.map(row => {
     const item = el('div', '', 'record');
     const { terms } = row.state;
-    for (const [name, value] of [[`#${row.index} · ${short(row.address)}`, phase(row, time)],
+    const status = phase(row, time);
+    for (const [name, value] of [[`#${row.index} · ${short(row.address)}`, status],
       ['Limit · USDC', number(terms.max_payout)], ['Premium · USDC', number(terms.premium)],
       ['Trigger', price(terms.trigger_price)]]) {
       const cell = el('div');
-      cell.append(el('small', name), el('b', value));
+      const label = el('b', value);
+      if (!item.childElementCount) {
+        label.className = 'phase';
+        label.dataset.status = status;
+      }
+      cell.append(el('small', name), label);
       item.append(cell);
     }
     item.append(button('Details ↗', () => inspect(row, context)));
