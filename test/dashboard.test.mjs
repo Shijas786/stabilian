@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scValToNative } from '@stellar/stellar-sdk';
 import {
-  amount, balanceAmount, collateralMarket, marketMismatch, number, phase, policyTerms,
-  repaymentLimit, totals, visiblePolicies,
+  amount, balanceAmount, collateralMarket, healthTriggerReason, marketMismatch, number, phase,
+  policyTerms, repaymentLimit, totals, visiblePolicies,
 } from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
@@ -65,18 +65,39 @@ test('a position with collateral for another market is directed to its matching 
     marketId: 'testnet-weth', debtBalance: '390000000', collateralBalance: '0',
     collateralSymbol: 'wETH', debtSymbol: 'USDC',
     reserves: [
-      { asset: deployment.markets[0].collateral, supplied: 1000n * 10000000n, borrowed: 0n },
-      { asset: deployment.markets[0].debt, supplied: 0n, borrowed: 390000000n },
+      { asset: deployment.markets[0].collateral, supplied: 1000n * 10000000n, borrowed: 0n,
+        b: 1000n * 10000000n, d: 0n },
+      { asset: deployment.markets[0].debt, supplied: 0n, borrowed: 390000000n,
+        b: 0n, d: 390000000n },
     ],
   };
   assert.equal(marketMismatch(weth), true);
   assert.equal(collateralMarket(weth).id, 'testnet-xlm');
+  assert.equal(collateralMarket(weth).pool, deployment.markets.find(m => m.id === 'testnet-weth').pool);
   const step = nextStep({
     signer: 'owner', funds: { canClaim: false, collateral: '0' },
     position: weth, rows: [],
   });
   assert.equal(step[2], 'Switch to XLM loans · Blend TestnetV2 pool');
   assert.equal(step[3], 'switchMarket');
+});
+
+test('mixed collateral stays in the market while health triggers require a single collateral/debt pair', () => {
+  const weth = deployment.markets.find(m => m.id === 'testnet-weth');
+  const mixed = {
+    marketId: weth.id, timestamp: Math.floor(Date.now() / 1000), market: { price: '1100000' },
+    debtBalance: '50000000', collateralBalance: '10000000', healthFactor: '15000000', decimals: 7,
+    reserves: [
+      { asset: weth.collateral, supplied: 10000000n, borrowed: 0n, b: 10000000n, d: 0n },
+      { asset: deployment.markets[0].collateral, supplied: 20000000n, borrowed: 0n, b: 20000000n, d: 0n },
+      { asset: weth.debt, supplied: 0n, borrowed: 50000000n, b: 0n, d: 50000000n },
+    ],
+  };
+  const reason = 'Health triggers need wETH as the only collateral and USDC as the only debt.';
+  assert.equal(marketMismatch(mixed), false);
+  assert.equal(healthTriggerReason(mixed), reason);
+  assert.throws(() => policyTerms({ ...input, health: true, trigger: '1.1' }, mixed, '1000000'), { message: reason });
+  assert.doesNotThrow(() => policyTerms({ ...input, trigger: '0.1' }, mixed, '1000000'));
 });
 
 test('a market without a faucet sends the first-loan guide to Blend’s faucet', () => {

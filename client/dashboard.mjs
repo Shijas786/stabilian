@@ -1,5 +1,5 @@
 import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
-import { amount, balanceAmount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
+import { amount, balanceAmount, healthTriggerReason, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
 import { renderOverview } from './overview.mjs';
 import { snapshotPlan } from '../lib/plan.mjs';
 import { preview } from '../lib/underwriting.mjs';
@@ -172,9 +172,18 @@ function loan() {
 }
 
 function requestPolicy() {
-  show('Choose a trigger', el('p', `The provider reviews this trigger before locking ${activeMarket.debtSymbol}. Blend loan health is recommended: it follows the same price Blend uses to liquidate. The ${activeMarket.oracleAsset} price feed is a separate source and can differ from Blend’s price.`),
-    button('Blend loan health · recommended', () => policyForm(true), 'primary'),
-    button(`${activeMarket.oracleAsset} price feed`, () => policyForm(false)));
+  const position = snapshot.position;
+  const reason = healthTriggerReason(position, activeMarket);
+  const health = button('Blend loan health · recommended', () => policyForm(true), 'primary');
+  health.disabled = Boolean(reason);
+  if (reason) health.title = reason;
+  const options = [
+    el('p', `The provider reviews this trigger before locking ${activeMarket.debtSymbol}. Blend loan health is recommended: it follows the same price Blend uses to liquidate. The ${activeMarket.oracleAsset} price feed is a separate source and can differ from Blend’s price.`),
+    health,
+  ];
+  if (reason) options.push(el('small', reason));
+  options.push(button(`${activeMarket.oracleAsset} price feed`, () => policyForm(false)));
+  show('Choose a trigger', ...options);
 }
 
 function policyForm(health) {

@@ -44,14 +44,19 @@ export function marketMismatch(position, market = marketById(position.marketId) 
   if (!Array.isArray(position.reserves)) return false;
   const debt = BigInt(position.debtBalance ?? position.usdcDebt ?? 0);
   const collateral = BigInt(position.collateralBalance ?? position.xlmCollateral ?? 0);
-  return debt > 0n && (!collateral || !pairOnly(position, market));
+  return debt > 0n && !collateral;
 }
 
 export function collateralMarket(position, market = marketById(position.marketId) ?? defaultMarket) {
   const held = new Set((position.reserves ?? [])
     .filter(row => BigInt(row.supplied) > 0n).map(row => row.asset));
-  return markets.find(candidate => candidate.id !== market.id && candidate.debt === market.debt &&
-    held.has(candidate.collateral)) ?? null;
+  return markets.find(candidate => candidate.id !== market.id && candidate.pool === market.pool &&
+    candidate.debt === market.debt && held.has(candidate.collateral)) ?? null;
+}
+
+export function healthTriggerReason(position, market = marketById(position.marketId) ?? defaultMarket) {
+  if (Array.isArray(position.reserves) && pairOnly(position, market)) return null;
+  return `Health triggers need ${market.collateralSymbol} as the only collateral and ${market.debtSymbol} as the only debt.`;
 }
 
 export function heldCollateral(position) {
@@ -103,8 +108,10 @@ export function policyTerms(input, position, available, market = marketById(posi
   const debtBalance = BigInt(position.debtBalance ?? position.usdcDebt);
   const collateralBalance = BigInt(position.collateralBalance ?? position.xlmCollateral);
   if (input.health) {
-    if (!pairOnly(position, market) || -trigger <= units || -trigger > 2n * units || -trigger >= health7(position))
-      throw Error(`Use only ${market.collateralSymbol} collateral and ${market.debtSymbol} debt. Choose health above 1, up to 2 and below current health.`);
+    const reason = healthTriggerReason(position, market);
+    if (reason) throw Error(reason);
+    if (-trigger <= units || -trigger > 2n * units || -trigger >= health7(position))
+      throw Error('Choose health above 1, up to 2 and below current health.');
   } else if (!position.market || trigger >= BigInt(position.market.price)) throw Error('Set a trigger below the current protection feed.');
   if (premium >= payout || premium > BigInt(available)) throw Error('Premium must fit your balance and be less than the payout.');
   if (payout > debtBalance || !collateralBalance)
