@@ -61,8 +61,10 @@ test('the guide offers repayment review through the last second of price grace o
 });
 
 test('a position with collateral for another market is directed to its matching market', () => {
+  const wethMarket = deployment.markets.find(m => m.id === 'testnet-weth');
   const weth = {
-    marketId: 'testnet-weth', debtBalance: '390000000', collateralBalance: '0',
+    marketId: 'testnet-weth', pool: wethMarket.pool,
+    debtBalance: '390000000', collateralBalance: '0',
     collateralSymbol: 'wETH', debtSymbol: 'USDC',
     reserves: [
       { asset: deployment.markets[0].collateral, supplied: 1000n * 10000000n, borrowed: 0n,
@@ -73,7 +75,9 @@ test('a position with collateral for another market is directed to its matching 
   };
   assert.equal(marketMismatch(weth), true);
   assert.equal(collateralMarket(weth).id, 'testnet-xlm');
-  assert.equal(collateralMarket(weth).pool, deployment.markets.find(m => m.id === 'testnet-weth').pool);
+  assert.equal(collateralMarket(weth).pool, wethMarket.pool);
+  assert.notEqual(collateralMarket(weth).id, 'stabilian-xlm');
+  assert.equal(collateralMarket(weth, deployment.markets.find(m => m.id === 'stabilian-xlm')), null);
   const step = nextStep({
     signer: 'owner', funds: { canClaim: false, collateral: '0' },
     position: weth, rows: [],

@@ -48,6 +48,7 @@ export function marketMismatch(position, market = marketById(position.marketId) 
 }
 
 export function collateralMarket(position, market = marketById(position.marketId) ?? defaultMarket) {
+  if (position.pool && position.pool !== market.pool) return null;
   const held = new Set((position.reserves ?? [])
     .filter(row => BigInt(row.supplied) > 0n).map(row => row.asset));
   return markets.find(candidate => candidate.id !== market.id && candidate.pool === market.pool &&
