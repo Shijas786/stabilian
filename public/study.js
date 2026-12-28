@@ -64,7 +64,7 @@ const chapters=[{
 },...featureStudies(stellar,count)]
 const last=chapters.length
 const nextButton=$('.next')
-document.body.style.height=`${100+100*last}vh`
+document.body.style.height=`${100+165*last}vh`
 let current=-1
 const number=n=>String(n).padStart(2,'0')
 const titles=$('.titles')
@@ -91,17 +91,14 @@ function backdrop(k,u){
  tint.style.backgroundColor=`rgb(${rgb.join(',')})`
  tint.style.opacity=(reduced&&!still ? .18 : .58)*(1-warmth)
  mist.style.transform=still||reduced?'none':`translate(${4*sin(scene*.9)}%,${3.5-1.1*scene}%) scale(${1.06*(1.12+.05*sin(scene*1.3))}) rotate(${scene*1.2}deg)`
+ const offset=still?0:scene-current
+ titles.style.opacity=Math.max(.35,clamp(1.75-Math.abs(offset)*4.6))
+ titles.style.transform=`translateY(${-offset*90}px)`
 }
 function selectChapter(n){
  if(current===n)return
- const previous=current
  current=n
  titles.replaceChildren(panels[n])
- if(!still&&previous>=0){
-  const dy=n>previous?14:-14
-  panels[n].animate([{opacity:0,transform:`translateY(${dy}px)`},{opacity:1,transform:'none'}],
-   {duration:220,easing:'ease-out'})
- }
  const item=chapters[Math.max(n-1,0)]
  cv.setAttribute('aria-label',n?item.alt:'Flowing pencil strokes that assemble into a Stellar token when you scroll.')
  document.body.classList.toggle('reverse',n===last)
@@ -178,10 +175,11 @@ function draw(now){
  prev=now
  const raw=progress()
  if(still||scene===undefined||Math.abs(raw-scene)<.0001)scene=raw
- else scene+=(raw-scene)*(1-Math.exp(-dt*13))
+ else scene+=(raw-scene)*(1-Math.exp(-dt*5.5))
  // Hold each finished drawing at both ends of the scroll interval.
  const k=Math.min(last-1,Math.floor(scene))
- const u=clamp((scene-k-.06)/.88)
+ const hold=.12
+ const u=clamp((scene-k-hold)/(1-2*hold))
  // The opening is already a wave. Later transitions need a wave still before the next illustration.
  let step=u
  if(still){
@@ -223,7 +221,7 @@ function halt(){cancelAnimationFrame(travel)}
 function goTo(n){
  halt()
  const y0=scrollY,end=extent*n/last,start=performance.now()
- const ms=Math.min(1500,Math.max(400,Math.abs(n-progress())*900))
+ const ms=n===1&&current===0?4200:Math.max(1800,Math.abs(n-progress())*1050)
  function run(now){
   const f=still?1:clamp((now-start)/ms)
   scrollTo(0,y0+(end-y0)*ease(f))
