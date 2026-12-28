@@ -1,5 +1,5 @@
 import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
-import { amount, number, policyTerms, short } from './portfolio.mjs';
+import { amount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
 import { renderOverview, startOverview } from './overview.mjs';
 import { renderVaults } from './vaults.mjs';
 import { passkeys } from './passkeys.mjs';
@@ -124,14 +124,24 @@ function requestPolicy() {
 function adjust(action, suggested) {
   const repay = action === 'repayUsdc';
   const title = repay ? 'Repay USDC' : 'Add XLM';
-  fields(title, 'Use your own balance, not a protection vault.',
+  const { funds, position } = snapshot;
+  const limit = repay ? repaymentLimit(position.usdcDebt, funds.usdc) : BigInt(funds.lumens);
+  const message = repay
+    ? `Debt: ${number(position.usdcDebt)} USDC. Allow up to 0.1% extra for interest, limited by your balance. Blend returns any excess to you.`
+    : 'Use your own balance, not a protection vault.';
+  const form = fields(title, message,
     [['amount', title, suggested ? number(suggested).replaceAll(',', '') : '1']], input => {
       const raw = amount(input.amount);
-      if (raw > BigInt(repay ? snapshot.funds.usdc : snapshot.funds.lumens)) throw Error('Not enough available.');
-      if (repay && raw > BigInt(snapshot.position.usdcDebt)) throw Error('Amount exceeds your debt.');
-      review(title, [[title, number(raw)]], 'Changes to your debt can invalidate offline approvals.',
+      if (raw > limit) throw Error(`Maximum available: ${number(limit)} ${repay ? 'USDC' : 'XLM'}.`);
+      const note = repay ? 'Blend takes the signed amount and refunds excess USDC to you. Check the remaining debt after interest accrues. ' : '';
+      review(title, [[title, number(raw)]], note + 'Changes to your debt can invalidate offline approvals.',
         (w, owner) => rebalance(w, owner, action, raw));
     });
+  if (repay && limit > BigInt(position.usdcDebt)) {
+    form.append(button('Include interest buffer', () => {
+      form.elements.namedItem('amount').value = number(limit).replaceAll(',', '');
+    }));
+  }
 }
 
 function actions({ provider, funds, position }) {

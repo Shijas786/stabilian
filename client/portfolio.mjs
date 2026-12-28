@@ -19,6 +19,13 @@ export function amount(value, allowZero = false) {
   return raw;
 }
 
+export function repaymentLimit(debt, available) {
+  const balance = BigInt(available);
+  const owed = BigInt(debt);
+  const buffered = owed + (owed + 999n) / 1000n;
+  return buffered < balance ? buffered : balance;
+}
+
 export function phase({ state }, time = now()) {
   const { status: [status], terms } = state;
   if (status === 'AwaitingFunding') return time > +terms.funding_deadline ? 'Refundable' : 'Open';

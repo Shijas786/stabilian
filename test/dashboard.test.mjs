@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scValToNative } from '@stellar/stellar-sdk';
-import { amount, number, phase, policyTerms, totals } from '../client/portfolio.mjs';
+import { amount, number, phase, policyTerms, repaymentLimit, totals } from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 
@@ -22,6 +22,14 @@ test('amounts round trip without losing the smallest unit', () => {
     assert.equal(number(amount(value)).replaceAll(',', ''), value);
   }
   for (const bad of ['0', '1e2', '-1', '0.00000001', '1,000']) assert.throws(() => amount(bad));
+});
+
+test('repayment allows accrued interest but never exceeds the available USDC', () => {
+  assert.equal(repaymentLimit('50000000', '60000000'), 50050000n);
+  assert.equal(repaymentLimit('50000000', '50000001'), 50000001n);
+  assert.equal(repaymentLimit('50000000', '40000000'), 40000000n);
+  assert.equal(repaymentLimit('1', '5'), 2n);
+  assert.equal(repaymentLimit('0', '5'), 0n);
 });
 
 test('policy review rejects invalid triggers, timers, premiums and excess payouts', () => {
