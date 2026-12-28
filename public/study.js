@@ -2,7 +2,8 @@ import { drawingSize } from './resolution.js'
 const $=q=>document.querySelector(q)
 const cv=$('canvas'),ctx=cv.getContext('2d'),system=matchMedia('(prefers-reduced-motion:reduce)')
 let W,H,L,X,Y,frame=0,clock=0,prev=0
-let still=system.matches
+const fullMotion=new URLSearchParams(location.search).get('motion')==='full'
+let still=system.matches&&!fullMotion
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const part=(p,a,b)=>ease((p-a)/(b-a))
@@ -197,6 +198,7 @@ function draw(now){
 }
 function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)}
 system.addEventListener('change',e=>{
+ if(fullMotion)return
  halt()
  painted=undefined
  still=e.matches
