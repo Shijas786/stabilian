@@ -127,18 +127,18 @@ function adjust(action, suggested) {
   const { funds, position } = snapshot;
   const limit = repay ? repaymentLimit(position.usdcDebt, funds.usdc) : BigInt(funds.lumens);
   const message = repay
-    ? `Debt: ${number(position.usdcDebt)} USDC. Allow up to 0.1% extra for interest, limited by your balance. Blend returns any excess to you.`
+    ? `Debt: ${number(position.usdcDebt)} USDC. You can include up to 0.1% extra for interest, limited by your balance. Rounding can leave a small overpayment unrefunded.`
     : 'Use your own balance, not a protection vault.';
   const form = fields(title, message,
     [['amount', title, suggested ? number(suggested).replaceAll(',', '') : '1']], input => {
       const raw = amount(input.amount);
       if (raw > limit) throw Error(`Maximum available: ${number(limit)} ${repay ? 'USDC' : 'XLM'}.`);
-      const note = repay ? 'Blend takes the signed amount and refunds excess USDC to you. Check the remaining debt after interest accrues. ' : '';
+      const note = repay ? 'Blend can take the full signed amount. It refunds excess only if the payment covers more debt shares than you owe. Check your remaining debt after repayment. ' : '';
       review(title, [[title, number(raw)]], note + 'Changes to your debt can invalidate offline approvals.',
         (w, owner) => rebalance(w, owner, action, raw));
     });
   if (repay && limit > BigInt(position.usdcDebt)) {
-    form.append(button('Include interest buffer', () => {
+    form.append(button(`Fill ${number(limit)} USDC including interest buffer`, () => {
       form.elements.namedItem('amount').value = number(limit).replaceAll(',', '');
     }));
   }
