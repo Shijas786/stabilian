@@ -10,6 +10,7 @@
     "e2e:passkey": "node scripts/passkey-e2e.mjs",
     "accounts": "node scripts/accounts.mjs",
     "deploy": "node scripts/deploy.mjs",
+    "markets": "node scripts/markets.mjs",
     "e2e": "node scripts/e2e.mjs",
     "build:web": "esbuild funding=client/funding-page.mjs dashboard=client/dashboard.mjs --bundle --minify --format=esm --outdir=public",
     "e2e:offline": "node scripts/offline-e2e.mjs"

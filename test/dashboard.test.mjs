@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scValToNative } from '@stellar/stellar-sdk';
-import { amount, number, phase, policyTerms, repaymentLimit, totals } from '../client/portfolio.mjs';
+import {
+  amount, balanceAmount, collateralMarket, healthTriggerReason, marketMismatch, number, phase,
+  policyTerms, repaymentLimit, totals, visiblePolicies,
+} from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 import { nextStep } from '../client/guide.mjs';
+import { providerMessage } from '../lib/alerts.mjs';
 
 const input = { payout: '2', premium: '0.1', minutes: '60', trigger: '0.1' };
 const position = {
@@ -40,6 +44,11 @@ test('guide follows the connected borrower and requires a fresh worker report fo
   assert.equal(nextStep(ctx, reports)[0], 3);
 });
 
+test('provider worker copy keeps the no-report message available', () => {
+  const message = 'No worker check recorded. Manage this loan manually.';
+  assert.equal(providerMessage(undefined, message), message);
+});
+
 test('the guide offers repayment review through the last second of price grace only', () => {
   const row = vault('Active');
   const ctx = { signer: 'owner', funds: {}, position: { ...position, timestamp: 110 }, rows: [row] };
@@ -51,11 +60,86 @@ test('the guide offers repayment review through the last second of price grace o
   assert.equal(nextStep(ctx)[3], 'requestPolicy');
 });
 
+test('a position with collateral for another market is directed to its matching market', () => {
+  const wethMarket = deployment.markets.find(m => m.id === 'testnet-weth');
+  const weth = {
+    marketId: 'testnet-weth', pool: wethMarket.pool,
+    debtBalance: '390000000', collateralBalance: '0',
+    collateralSymbol: 'wETH', debtSymbol: 'USDC',
+    reserves: [
+      { asset: deployment.markets[0].collateral, supplied: 1000n * 10000000n, borrowed: 0n,
+        b: 1000n * 10000000n, d: 0n },
+      { asset: deployment.markets[0].debt, supplied: 0n, borrowed: 390000000n,
+        b: 0n, d: 390000000n },
+    ],
+  };
+  assert.equal(marketMismatch(weth), true);
+  assert.equal(collateralMarket(weth).id, 'testnet-xlm');
+  assert.equal(collateralMarket(weth).pool, wethMarket.pool);
+  assert.notEqual(collateralMarket(weth).id, 'stabilian-xlm');
+  assert.equal(collateralMarket(weth, deployment.markets.find(m => m.id === 'stabilian-xlm')), null);
+  const step = nextStep({
+    signer: 'owner', funds: { canClaim: false, collateral: '0' },
+    position: weth, rows: [],
+  });
+  assert.equal(step[2], 'Switch to XLM loans · Blend TestnetV2 pool');
+  assert.equal(step[3], 'switchMarket');
+});
+
+test('mixed collateral stays in the market while health triggers require a single collateral/debt pair', () => {
+  const weth = deployment.markets.find(m => m.id === 'testnet-weth');
+  const mixed = {
+    marketId: weth.id, timestamp: Math.floor(Date.now() / 1000), market: { price: '1100000' },
+    debtBalance: '50000000', collateralBalance: '10000000', healthFactor: '15000000', decimals: 7,
+    reserves: [
+      { asset: weth.collateral, supplied: 10000000n, borrowed: 0n, b: 10000000n, d: 0n },
+      { asset: deployment.markets[0].collateral, supplied: 20000000n, borrowed: 0n, b: 20000000n, d: 0n },
+      { asset: weth.debt, supplied: 0n, borrowed: 50000000n, b: 0n, d: 50000000n },
+    ],
+  };
+  const reason = 'Health triggers need wETH as the only collateral and USDC as the only debt.';
+  assert.equal(marketMismatch(mixed), false);
+  assert.equal(healthTriggerReason(mixed), reason);
+  assert.throws(() => policyTerms({ ...input, health: true, trigger: '1.1' }, mixed, '1000000'), { message: reason });
+  assert.doesNotThrow(() => policyTerms({ ...input, trigger: '0.1' }, mixed, '1000000'));
+});
+
+test('a market without a faucet sends the first-loan guide to Blend’s faucet', () => {
+  const step = nextStep({
+    signer: 'owner', funds: { canClaim: false, claimed: false, collateral: '0' },
+    position: {
+      marketId: 'testnet-weth', collateralSymbol: 'wETH', debtSymbol: 'USDC',
+      debtBalance: '0', collateralBalance: '0',
+    },
+    rows: [],
+  });
+  assert.equal(step[2], "Get testnet wETH from Blend's faucet ↗");
+  assert.equal(step[3], 'blendFaucet');
+});
+
 test('amounts round trip without losing the smallest unit', () => {
   for (const value of ['0.0000001', '12345678901.0000001', '0.1']) {
     assert.equal(number(amount(value)).replaceAll(',', ''), value);
   }
   for (const bad of ['0', '1e2', '-1', '0.00000001', '1,000']) assert.throws(() => amount(bad));
+});
+
+test('balance formatting keeps large values concise and small values significant', () => {
+  assert.equal(balanceAmount(48995300000n), '4,899.53');
+  assert.equal(balanceAmount(42000n), '0.0042');
+  assert.equal(balanceAmount(1234567n), '0.1235');
+  assert.equal(balanceAmount(0n), '0');
+});
+
+test('All policies hides closed unfunded requests while Including cancelled keeps them', () => {
+  const cancelled = vault('Cancelled');
+  const refundable = vault('AwaitingFunding');
+  const lapsed = vault('AwaitingPremium');
+  const funded = vault('Active');
+  funded.state.funded_at = '80';
+  const rows = [cancelled, refundable, lapsed, funded];
+  assert.deepEqual(visiblePolicies(rows, 'all', 'owner', false, 100), [funded]);
+  assert.deepEqual(visiblePolicies(rows, 'cancelled', 'owner', false, 100), rows);
 });
 
 test('repayment allows accrued interest but never exceeds the available USDC', () => {
@@ -86,6 +170,25 @@ test('only fully backed active policies count toward borrower coverage', () => {
   assert.equal(totals(rows, 'seller', true, 101).locked, 400n);
   assert.equal(totals(rows, 'seller', true, 101).premium, 9n);
   assert.equal(totals(rows, 'other', true, 101).premium, 0n);
+});
+
+test('mixed collateral pauses funded health coverage but leaves price coverage active', () => {
+  const market = deployment.markets.find(m => m.id === 'testnet-weth');
+  const health = vault('Active');
+  health.state.terms.trigger_price = '-11000000';
+  health.market = market;
+  const price = vault('Active');
+  price.state.terms.trigger_price = '1000000';
+  price.market = market;
+  const position = { reserves: [
+    { asset: market.collateral, b: 10000000n, d: 0n },
+    { asset: deployment.markets[0].collateral, b: 20000000n, d: 0n },
+    { asset: market.debt, b: 0n, d: 50000000n },
+  ] };
+  const summary = totals([health, price], 'owner', false, 100, position);
+  assert.deepEqual(summary.active, [price]);
+  assert.deepEqual(summary.paused, [health]);
+  assert.equal(summary.covered, 200n);
 });
 
 test('deadline and grace periods remain inclusive', () => {

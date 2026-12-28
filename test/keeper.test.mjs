@@ -4,6 +4,7 @@ import { authorizeEntry, Keypair, Networks } from '@stellar/stellar-sdk';
 import { settlement, unsignedEntry } from '../client/settlement.mjs';
 import { action, checkApproval, continuation, watchKey } from '../lib/keeper.mjs';
 import { Invalid } from '../lib/http.mjs';
+import { defaultMarket } from '../lib/markets.mjs';
 import { pool, usdc } from '../scripts/stellar.mjs';
 import { POST } from '../api/watch.js';
 
@@ -33,7 +34,10 @@ test('health uses live eligibility through expiry only, then refunds even with e
 test('authorization accepts six days with signing slack but rejects longer grants', async () => {
   const key = Keypair.random();
   const borrower = key.publicKey();
-  const terms = { borrower, max_payout: 100n };
+  const terms = { borrower, max_payout: 100n, market: {
+    pool: defaultMarket.pool, collateral: defaultMarket.collateral, payout_asset: defaultMarket.debt,
+    oracle_asset: defaultMarket.oracleAsset, oracle_guard: defaultMarket.guard,
+  } };
   const expiration = 120 + 6 * 86400 + 120;
   const entry = unsignedEntry(borrower, settlement(pool, borrower, 100n), expiration);
   const encoded = (await authorizeEntry(entry, key, expiration, Networks.TESTNET)).toXdr('base64');
@@ -44,7 +48,10 @@ test('authorization accepts six days with signing slack but rejects longer grant
 test('advance authorization binds network, borrower, vault, payout, ledger and auction batch', async () => {
   const key = Keypair.random();
   const borrower = key.publicKey();
-  const terms = { borrower, max_payout: 100n };
+  const terms = { borrower, max_payout: 100n, market: {
+    pool: defaultMarket.pool, collateral: defaultMarket.collateral, payout_asset: defaultMarket.debt,
+    oracle_asset: defaultMarket.oracleAsset, oracle_guard: defaultMarket.guard,
+  } };
   const sign = async (auction, network = Networks.TESTNET) => {
     const entry = unsignedEntry(borrower, settlement(pool, borrower, 100n, auction), 130);
     return (await authorizeEntry(entry, key, 130, network)).toXdr('base64');

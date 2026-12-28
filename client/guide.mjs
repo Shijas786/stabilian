@@ -1,16 +1,30 @@
-import { phase } from './portfolio.mjs';
+import { collateralMarket, marketMismatch, phase } from './portfolio.mjs';
 
 export const steps = ['Passkey', 'Assets', 'Loan', 'Policy', 'Premium', 'Funding', 'Offline'];
 
 export function nextStep({ signer, funds, position, rows, partial }, reports) {
+  const collateral = position.collateralSymbol;
+  const debt = position.debtSymbol;
+  const debtBalance = BigInt(position.debtBalance ?? position.usdcDebt ?? 0);
+  const collateralBalance = BigInt(funds?.collateral ?? funds?.lumens ?? 0);
+  const canClaim = funds?.canClaim ?? true;
   if (!signer) return [0, 'Connect or create a passkey to manage your own loan.', 'Connect passkey', 'account'];
   if (!funds) return [1, 'Could not read your balances.', 'Refresh balances', 'refresh'];
-  if (!BigInt(position.usdcDebt)) {
-    if (!funds.claimed && !BigInt(funds.lumens)) {
-      return funds.stocked ? [1, 'Receive 50 XLM and 5 Blend USDC on testnet.', 'Claim assets', 'grant'] :
+  if (marketMismatch(position)) {
+    const target = collateralMarket(position);
+    return [2, `This position is not backed by ${collateral} in this market.`,
+      target ? `Switch to ${target.name}` : 'Open loan', target ? 'switchMarket' : 'loan', target];
+  }
+  if (!debtBalance) {
+    if (!funds.claimed && !collateralBalance) {
+      if (!canClaim) {
+        const label = `Get testnet ${collateral} from Blend's faucet ↗`;
+        return [1, label, label, 'blendFaucet'];
+      }
+      return funds.stocked ? [1, `Receive 50 ${collateral} and 5 Blend ${debt} on testnet.`, 'Claim assets', 'grant'] :
         [1, 'The faucet is empty. Check again before borrowing.', 'Check faucet', 'refresh'];
     }
-    return [2, 'Review your collateral and USDC debt before signing.', 'Open Blend loan', 'loan'];
+    return [2, `Review your ${collateral} collateral and ${debt} debt before signing.`, 'Open Blend loan', 'loan'];
   }
   const mine = rows.filter(r => r.state.terms.borrower === signer);
   const find = status => mine.find(r => phase(r, +position.timestamp) === status);

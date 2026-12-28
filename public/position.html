@@ -17,6 +17,7 @@
 <body>
 <header>
  <a class="word" href="/"><img src="/stabilian.svg" width="28" height="28" alt="">Stabilian</a>
+ <div id="market-picker" class="market-picker" role="group" aria-label="Blend market"></div>
  <nav aria-label="Dashboard role"><a href="#borrower">Borrower</a><a href="#provider">Provider</a></nav>
  <button class="primary" id="connect">Connect passkey</button>
 </header>
@@ -81,22 +82,22 @@
   <small id="emptyReports">No recent monitoring history for this account. Enable offline repayment on a funded policy to start checks. Older alerts are in policy details.</small>
  </section>
  <section class="panel" id="proof">
-  <div class="row"><h2>Two loans, one price drop</h2><button id="compare">Compare receipts ↗</button></div>
+  <div class="row"><h2>Two loans, one price drop</h2><button id="compare">Compare receipts</button></div>
   <p>Controlled Blend pool · Stellar testnet. Both loans entered auction. One kept all its XLM.</p>
  </section>
  <section class="panel" id="planner">
   <h2>Repayment planner</h2>
   <p>Compare a repayment with adding collateral at your selected price. This calculation won’t change your loan.</p>
   <form id="stress">
-   <label>Blend XLM drop (%)<input name="drop" type="number" value="0" min="0" max="99" step="0.1" required></label>
+   <label id="drop-label">Blend XLM drop (%)<input name="drop" type="number" value="0" min="0" max="99" step="0.1" required></label>
    <label>Target health<input name="target" type="number" value="1.5" min="1" max="10" step=".01" required></label>
-   <label>Payout (USDC)<input name="payout" inputmode="decimal" value="1" required></label>
+   <label id="payout-label">Payout (USDC)<input name="payout" inputmode="decimal" value="1" required></label>
    <button class="primary">Calculate</button>
   </form>
   <div id="plan" aria-live="polite"></div>
  </section>
  <section class="panel" id="vaults">
-  <div class="row"><h2>Policy vaults</h2><select id="filter" aria-label="Show policies"><option value="owner">This account</option><option value="open">Open requests</option><option value="all">All policies</option></select></div>
+  <div class="row"><h2>Policy vaults</h2><select id="filter" aria-label="Show policies"><option value="owner">This account</option><option value="open">Open requests</option><option value="all">All policies</option><option value="cancelled">Including cancelled</option></select></div>
   <p id="summary">Reading registered vaults…</p><div id="list"></div><button id="more" hidden>Load earlier vaults ↓</button>
  </section>
  <section class="panel" id="history" hidden><h2>Receipts on this device</h2><div id="transactions"></div></section>

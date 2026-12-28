@@ -10,6 +10,7 @@ import deployment from '../deployment.json' with { type: 'json' };
 import faucet from '../faucet.json' with { type: 'json' };
 import { Invalid } from '../lib/http.mjs';
 import { validate } from '../lib/sponsor.mjs';
+import { defaultMarket, marketFields } from '../lib/markets.mjs';
 import { addr, i128, pool, struct, u32, usdc, vec, xlm } from '../scripts/stellar.mjs';
 
 const user = deployment.deployer;
@@ -107,6 +108,7 @@ test('expiry and health funding check the vault code and signed funding limits',
     getContractInstance: async () => ({ executable: { type: 'contractExecutableExternalRef',
       externalRef: { executableOwner: new Address(owner).toScAddress(), tag } } }),
     getExternalRefWasmHash: async () => Buffer.from(hash, 'hex'),
+    getVault: async () => ({ terms: { market: marketFields(defaultMarket) } }),
   });
   await validate(payload, rpc());
   const fund = (provider, trigger, floor) => {

@@ -1,9 +1,11 @@
 import {
   Account,
+  Asset,
   Address,
   Contract,
   Keypair,
   Networks,
+  Operation,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -11,6 +13,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { writeFileSync } from 'node:fs';
+import { portfolio } from '../lib/plan.mjs';
 
 export const server = new rpc.Server('https://soroban-testnet.stellar.org');
 // The public RPC sheds simulations under load ("preflight queue full"); a short retry clears it.
@@ -45,13 +48,13 @@ export const struct = (fields) =>
       .sort()
       .map((k) => new xdr.ScMapEntry({ key: sym(k), val: fields[k] })),
   );
-export const market = (guard) =>
+export const market = (guard, config = { pool, xlm, usdc, oracleAsset: 'XLM' }) =>
   struct({
-    collateral: addr(xlm),
-    payout_asset: addr(usdc),
-    pool: addr(pool),
-    oracle_asset: sym('XLM'),
-    oracle_guard: addr(guard),
+    collateral: addr(config.collateral ?? config.xlm),
+    payout_asset: addr(config.debt ?? config.usdc),
+    pool: addr(config.pool),
+    oracle_asset: sym(config.oracleAsset),
+    oracle_guard: addr(config.guard ?? guard),
   });
 export const write = (path, data) =>
   writeFileSync(path, JSON.stringify(data, (_, v) => (typeof v === 'bigint' ? String(v) : v), 2) + '\n');
@@ -96,6 +99,36 @@ export async function send(signer, op) {
 
 export const invoke = (signer, id, method, ...args) => send(signer, new Contract(id).call(method, ...args));
 
+export async function freshFundedAccount(funder, market, amount) {
+  const available = await view(market.collateral, 'balance', addr(funder.publicKey()));
+  if (available < amount) {
+    const format = value => `${value / unit}.${String(value % unit).padStart(7, '0')}`;
+    throw new Error(`Borrower role has ${format(available)} ${market.collateralSymbol}; ${format(amount)} required.`);
+  }
+  const account = Keypair.random();
+  await server.requestAirdrop(account.publicKey());
+  const response = await fetch(`https://horizon-testnet.stellar.org/accounts/${funder.publicKey()}`);
+  if (!response.ok) throw new Error(`Horizon HTTP ${response.status} for borrower trustlines`);
+  const source = await response.json();
+  const symbols = [market.collateralSymbol, market.debtSymbol].filter(symbol => symbol !== 'XLM');
+  const transaction = new TransactionBuilder(await server.getAccount(account.publicKey()), {
+    fee: '10000', networkPassphrase: Networks.TESTNET,
+  });
+  for (const symbol of symbols) {
+    const trustline = source.balances.find(balance => balance.asset_code === symbol);
+    if (!trustline) throw new Error(`Borrower role has no ${symbol} trustline to share.`);
+    transaction.addOperation(Operation.changeTrust({
+      asset: new Asset(symbol, trustline.asset_issuer),
+    }));
+  }
+  const trustlines = transaction.setTimeout(90).build();
+  trustlines.sign(account);
+  const trustlineReceipt = await broadcast(trustlines);
+  const transfer = await invoke(funder, market.collateral, 'transfer', addr(funder.publicKey()),
+    addr(account.publicKey()), i128(amount));
+  return { account, trustline: trustlineReceipt, transfer };
+}
+
 export async function view(id, method, ...args) {
   const source = new Account('GCABLEJ34ZMZQ7TQEV5KY6UFRINOAC6LPYK3HWCZR7PVEZTMJHKG5WWP', '0');
   const sim = await server.simulateTransaction(transaction(source, new Contract(id).call(method, ...args)));
@@ -103,17 +136,41 @@ export async function view(id, method, ...args) {
   return scValToNative(sim.result.retval);
 }
 
-export const balance = (account) => view(usdc, 'balance', addr(account));
+export async function projectedHealth(market, owner, debtAmount, collateralAmount = 0n) {
+  const [positions, { oracle }, collateral, debt] = await Promise.all([
+    view(market.pool, 'get_positions', addr(owner)),
+    view(market.pool, 'get_config'),
+    view(market.pool, 'get_reserve', addr(market.collateral)),
+    view(market.pool, 'get_reserve', addr(market.debt)),
+  ]);
+  const debtShares = (debtAmount * 1_000_000_000_000n + debt.data.d_rate - 1n) / debt.data.d_rate;
+  const collateralShares = collateralAmount * 1_000_000_000_000n / collateral.data.b_rate;
+  const [decimals, collateralQuote, debtQuote, ledger] = await Promise.all([
+    view(oracle, 'decimals'),
+    view(oracle, 'lastprice', vec(sym('Stellar'), addr(market.collateral))),
+    view(oracle, 'lastprice', vec(sym('Stellar'), addr(market.debt))),
+    server.getLatestLedger(),
+  ]);
+  const rows = [
+    { reserve: collateral, quote: collateralQuote, b: (positions.collateral[collateral.config.index] ?? 0n) + collateralShares,
+      d: positions.liabilities[collateral.config.index] ?? 0n },
+    { reserve: debt, quote: debtQuote, b: positions.collateral[debt.config.index] ?? 0n,
+      d: (positions.liabilities[debt.config.index] ?? 0n) + debtShares },
+  ];
+  return portfolio(rows, decimals, BigInt(ledger.closeTime), market).healthFactor;
+}
+
+export const balance = (account, asset = usdc) => view(asset, 'balance', addr(account));
 
 // Vaults reject funding once the feed is at or under the trigger, so receipts
 // use a trigger one tick under the live price and wait for the market to cross it.
-export async function nearTrigger(guard) {
-  return (await view(guard, 'quote', sym('XLM')))[0] - 1n;
+export async function nearTrigger(guard, asset = 'XLM') {
+  return (await view(guard, 'quote', sym(asset)))[0] - 1n;
 }
 
-export async function untilTriggered(guard, trigger, minutes = 55) {
+export async function untilTriggered(guard, trigger, asset = 'XLM', minutes = 55) {
   for (let i = 0; i < minutes * 4; i++) {
-    const [price] = await view(guard, 'quote', sym('XLM')).catch(() => []);
+    const [price] = await view(guard, 'quote', sym(asset)).catch(() => []);
     if (price !== undefined && price <= trigger) return price;
     await new Promise(resolve => setTimeout(resolve, 15000));
   }

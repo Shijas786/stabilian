@@ -3,6 +3,7 @@ import { registeredVault } from '../lib/vault.mjs';
 import { readPosition } from '../lib/risk.mjs';
 import { preview } from '../lib/underwriting.mjs';
 import { addr, balance, i128, server, sym, view } from '../scripts/stellar.mjs';
+import { marketForVault } from '../lib/markets.mjs';
 
 export async function fundingQuote({ terms, status }, now, market, provider, available, preflight) {
   const { max_payout: collateral, premium, trigger_price, funding_deadline, borrower } = terms;
@@ -25,17 +26,19 @@ export const GET = endpoint(async params => {
   const provider = params.has('provider') ? account(params.get('provider')) : null;
   const policy = await registeredVault(index, vault);
   const { terms, status: [state] } = policy;
+  const market = policy.market ?? marketForVault(terms);
+  if (!market) throw new Error('Unknown vault market');
   const health = terms.trigger_price < 0n;
   const [available, quote, ledger, locked, position, receipt] = await Promise.all([
-    provider ? balance(provider) : null,
+    provider ? balance(provider, market.debt) : null,
     (health ? view(vault, 'risk').then(r => [r.health, r.timestamp]) :
-      view(terms.market.oracle_guard, 'quote', sym('XLM'))).catch(() => null),
+      view(market.guard, 'quote', sym(market.oracleAsset))).catch(() => null),
     server.getLatestLedger(),
-    balance(vault),
-    state === 'AwaitingFunding' ? readPosition(terms.borrower).catch(() => null) : null,
+    balance(vault, market.debt),
+    state === 'AwaitingFunding' ? readPosition(terms.borrower, undefined, market).catch(() => null) : null,
     health && state === 'Triggered' ? view(vault, 'receipt') : null,
   ]);
-  const plan = position && preview(position, terms.trigger_price, terms.max_payout, terms.expires_at);
+  const plan = position && preview(position, terms.trigger_price, terms.max_payout, terms.expires_at, market);
   const result = await fundingQuote(policy, BigInt(ledger.closeTime), quote?.[0] ?? null, provider, available,
     async () => {
       if (health && !plan) throw Error('No health minimum');
@@ -43,7 +46,12 @@ export const GET = endpoint(async params => {
         view(vault, 'fund', addr(provider));
     });
   return {
-    network: 'testnet', index, vault, ledger: ledger.sequence, timestamp: ledger.closeTime,
+    network: 'testnet', index, vault, marketId: market.id,
+    marketConfig: {
+      id: market.id, oracleAsset: market.oracleAsset,
+      collateralSymbol: market.collateralSymbol, debtSymbol: market.debtSymbol,
+    },
+    ledger: ledger.sequence, timestamp: ledger.closeTime,
     locked, quoteTime: quote?.[1] ?? null, plan, receipt, ...result,
   };
 });

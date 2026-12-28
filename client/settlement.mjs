@@ -1,5 +1,5 @@
 import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
-import deployment from '../deployment.json' with { type: 'json' };
+import { defaultMarket, marketById } from '../lib/markets.mjs';
 
 const address = id => new Address(id).toScVal();
 function invocation(id, functionName, args, subInvocations = []) {
@@ -14,16 +14,18 @@ function invocation(id, functionName, args, subInvocations = []) {
 
 // Construct locally, even when the barrier prevents simulation. No arbitrary
 // invocation supplied by the scheduler is ever presented for signature.
-export function settlement(vault, borrower, payout, auction = false) {
+export function settlement(vault, borrower, payout, auction = false, config = defaultMarket) {
+  config = typeof config === 'string' ? marketById(config) : config;
+  if (!config) throw new Error('Unknown market');
   const amount = BigInt(payout);
   if (amount <= 0n) throw new Error('Invalid payout');
   const request = (asset, value, kind) => nativeToScVal({
     address: address(asset), amount: nativeToScVal(value, { type: 'i128' }),
     request_type: nativeToScVal(kind, { type: 'u32' }),
   }, { type: { address: ['symbol'], amount: ['symbol'], request_type: ['symbol'] } });
-  const requests = [request(deployment.usdc, amount, 5)];
+  const requests = [request(config.debt, amount, 5)];
   if (auction) requests.push(request(borrower, 0n, 9));
-  const repay = invocation(deployment.pool, 'submit', [
+  const repay = invocation(config.pool, 'submit', [
     address(borrower), address(vault), address(vault), xdr.ScVal.scvVec(requests),
   ]);
   return invocation(vault, 'settle', [], [repay]);

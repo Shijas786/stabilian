@@ -18,6 +18,7 @@ button{border:none;background:none;padding:0;cursor:pointer}
 .brand{color:#102e27;font-family:Stabilian,Geist,sans-serif;font-weight:655;font-size:20px;gap:7px;letter-spacing:-.046em}
 .controls{gap:30px;font-size:14px}.position{border-bottom:1px solid #726d61;gap:16px;letter-spacing:-.015em}.position span{font-size:20px;font-weight:350}
 .motion{font-size:12px;color:#55554c;gap:7px}.motion[hidden]{display:none}.motion:before{content:"";width:3px;height:9px;border-inline:2px solid currentColor}.still .motion:before{width:0;height:0;border:0;border-left:7px solid currentColor;border-block:5px solid transparent}
+#inspect[hidden]{display:none}
 .titles{position:absolute;top:14%;width:100%;text-align:center;pointer-events:none}
 .titles>div{position:absolute;inset:0 0 auto;padding:0 20px}
 .titles h1,.titles h2{transform-origin:top center}
