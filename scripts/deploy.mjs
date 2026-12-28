@@ -1,5 +1,5 @@
 import { Address, Operation, nativeToScVal } from '@stellar/stellar-sdk';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import {
   addr,
@@ -82,10 +82,19 @@ function config(maxAge) {
   });
 }
 
-const oracle = await upload('oracle_guard');
-const guard = await deploy('guard', oracle, config(600));
+// The oracle guard is unchanged between releases, so a redeploy keeps the live one.
+const live = existsSync('deployment.json') ? JSON.parse(readFileSync('deployment.json')) : null;
+let guard = live?.deployments.guard.address;
+if (guard) {
+  record.uploads.oracle_guard = live.uploads.oracle_guard;
+  record.deployments.guard = live.deployments.guard;
+  record.deployments.strictGuard = live.deployments.strictGuard;
+} else {
+  const oracle = await upload('oracle_guard');
+  guard = await deploy('guard', oracle, config(600));
+  await deploy('strictGuard', oracle, config(1));
+}
 console.log('XLM/USD', await view(guard, 'quote', sym('XLM')));
 const policy = await upload('policy');
 const factory = await upload('factory');
 await deploy('factory', factory, addr(deployer), nativeToScVal('policy-v1'), bytes(policy), market(guard));
-await deploy('strictGuard', oracle, config(1));

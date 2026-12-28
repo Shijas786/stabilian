@@ -13,6 +13,18 @@ import {
 import { writeFileSync } from 'node:fs';
 
 export const server = new rpc.Server('https://soroban-testnet.stellar.org');
+// The public RPC sheds simulations under load ("preflight queue full"); a short retry clears it.
+const simulate = server.simulateTransaction.bind(server);
+server.simulateTransaction = async (...args) => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await simulate(...args);
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
+    }
+  }
+};
 export const pool = 'CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF';
 export const usdc = 'CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU';
 export const xlm = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
@@ -92,3 +104,18 @@ export async function view(id, method, ...args) {
 }
 
 export const balance = (account) => view(usdc, 'balance', addr(account));
+
+// Vaults reject funding once the feed is at or under the trigger, so receipts
+// use a trigger one tick under the live price and wait for the market to cross it.
+export async function nearTrigger(guard) {
+  return (await view(guard, 'quote', sym('XLM')))[0] - 1n;
+}
+
+export async function untilTriggered(guard, trigger, minutes = 55) {
+  for (let i = 0; i < minutes * 4; i++) {
+    const [price] = await view(guard, 'quote', sym('XLM')).catch(() => []);
+    if (price !== undefined && price <= trigger) return price;
+    await new Promise(resolve => setTimeout(resolve, 15000));
+  }
+  throw new Error(`The feed stayed above ${trigger} for ${minutes} minutes`);
+}

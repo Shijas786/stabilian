@@ -56,6 +56,7 @@ nav a{min-width:8em;min-height:33px;border:0}
 .network{gap:1.2em;font-size:12px;margin:24px 0 7px;color:var(--muted)}
 .network>span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#14765b;margin-right:6px}
 .network button,#reset{min-height:0;padding:0;border:0;font-weight:inherit;border-radius:0}
+.network button,footer a,#monitor a,.word{min-height:32px;display:inline-flex;align-items:center}
 .network button:hover,#reset:hover{color:var(--green);background:none;text-decoration:underline;text-underline-offset:5px}
 h1,h2,p,dl{margin:0}
 h1{

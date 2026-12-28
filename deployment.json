@@ -14,14 +14,14 @@
       "wasmHash": "c8fad4a91a41a64c5f38a64c2bd9c89a78c896aa8ef60f4c7a6662436fa2f937"
     },
     "policy": {
-      "hash": "f440f080d7bbbd81025ef1d3030b556d9445ba85afae5502ea3c01c78176ff59",
-      "ledger": 6486489,
-      "wasmHash": "0a71f0d4b7de86aa46d1f85b792339683d504107a52217ade8755762d65c924b"
+      "hash": "2b934d643219247ae41ef2be0ba1bdd710c39112a0a4d44c4bd1317b924b0fff",
+      "ledger": 6488290,
+      "wasmHash": "f4cfb4d31b6e560f94d9a2bed59dac87ac9f66289fd3dd4d60d78fa137fac079"
     },
     "factory": {
-      "hash": "416cd382c5e13b4d9ad8dbd38d4ee74fedabf683c3ce04078a50511312005032",
-      "ledger": 6483853,
-      "wasmHash": "eeaa6f494fcc82e413cc1099f2a6288adc1eb466eb3aa5ec93f69fb7e39473cd"
+      "hash": "b726b52e2e3eb353f4d96de9386f9c128db204d0f37b8b786b139a8ab42e8730",
+      "ledger": 6488291,
+      "wasmHash": "b1cfdb77ae6b1daaf03a29f1ed664c7a7b08f88d56723718f70a8673c35c063a"
     }
   },
   "deployments": {
@@ -30,24 +30,15 @@
       "ledger": 6483851,
       "address": "CCDTMYNMDJYYU7K6GMJ6E54FMINRXPPEZG2TP2OLL465G7KMVSUEYNH2"
     },
-    "factory": {
-      "hash": "d05fc829138ecd5515e6a7cbaaa669c16bf13b324916fe5d3ba12560daa626cc",
-      "ledger": 6483854,
-      "address": "CC2D5HTPZ73R47MSMZJBMH5C53KUWJPXY5S4UIVXSE37K6C6UXIQ5XGY"
-    },
     "strictGuard": {
       "hash": "bec39748f807ad67b6c3bdbd7bbea1c921ddce34ba31051edef5c73d37b7f88f",
       "ledger": 6483855,
       "address": "CDYVXWC4XLMBR65WDZ2TJCXIMNMXHHLNMEL7FRMH7OCNQTEHM5HLCOKR"
-    }
-  },
-  "policyUpgrade": {
-    "hash": "d2c93100220bca90a93790cc526469907aee6d1c8b43d7fa12c0674906537b7e",
-    "ledger": 6486561,
-    "previous": {
-      "hash": "a949cd66d14573b0c38eb60ce481f388d19665d8ebc5089c72cd913b4bd88a2e",
-      "ledger": 6483852,
-      "wasmHash": "2d919b808168bc582abc091be3cda71e30ff872acfd3c1d969a5c0ca67dd145b"
+    },
+    "factory": {
+      "hash": "f44aac850d23f5a0e122b808aab9efc2824ea6f1fb8cae2fd4d1ee1f4d1345ae",
+      "ledger": 6488292,
+      "address": "CB7KAZCYHDAGBZQM3WWPKFB4BQ22DFOFGR3LYFSIWQ5KTXCQXOFKSLRH"
     }
   }
 }

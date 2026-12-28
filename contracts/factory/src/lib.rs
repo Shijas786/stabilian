@@ -21,6 +21,7 @@ enum DataKey {
 pub enum FactoryError {
     AlreadyInitialized = 1,
     InvalidMarket = 2,
+    TagInUse = 3,
 }
 
 #[contractevent]
@@ -32,7 +33,15 @@ pub struct PolicyCreated {
 
 #[contractevent]
 pub struct PolicyCodePublished {
+    pub tag: String,
     pub wasm_hash: BytesN<32>,
+}
+
+// About 120 days of ledgers, renewed whenever the factory is used.
+const TTL: u32 = 2_073_600;
+
+fn extend(env: &Env) {
+    env.storage().instance().extend_ttl(TTL - 17_280, TTL);
 }
 
 #[contract]
@@ -79,12 +88,26 @@ impl PolicyFactoryContract {
             .unwrap_or(0)
     }
 
-    pub fn publish_policy_code(env: Env, wasm_hash: BytesN<32>) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
-        admin.require_auth();
-        let tag: String = env.storage().instance().get(&DataKey::PolicyTag).unwrap();
+    pub fn policy_tag(env: Env) -> String {
+        env.storage().instance().get(&DataKey::PolicyTag).unwrap()
+    }
+
+    /// Sets the code for vaults created from now on. A tag is written once, so
+    /// every existing vault keeps the code it was created with.
+    pub fn publish_policy_code(
+        env: Env,
+        tag: String,
+        wasm_hash: BytesN<32>,
+    ) -> Result<(), FactoryError> {
+        Self::admin(env.clone()).require_auth();
+        if env.executable_refs().has(&tag) {
+            return Err(FactoryError::TagInUse);
+        }
         env.executable_refs().set(&tag, &wasm_hash);
-        PolicyCodePublished { wasm_hash }.publish(&env);
+        env.storage().instance().set(&DataKey::PolicyTag, &tag);
+        extend(&env);
+        PolicyCodePublished { tag, wasm_hash }.publish(&env);
+        Ok(())
     }
 
     pub fn create_policy(
@@ -96,7 +119,8 @@ impl PolicyFactoryContract {
         if terms.market != Self::market(env.clone()) {
             return Err(FactoryError::InvalidMarket);
         }
-        let tag: String = env.storage().instance().get(&DataKey::PolicyTag).unwrap();
+        let tag = Self::policy_tag(env.clone());
+        env.executable_refs().extend_ttl(&tag, TTL, TTL);
         let policy = env.deployer().with_current_contract(salt).deploy_contract(
             ContractExecutable::ExternalRef(ContractExecutableRef {
                 owner: env.current_contract_address(),
@@ -106,9 +130,10 @@ impl PolicyFactoryContract {
         );
         let index = Self::policy_count(env.clone()).saturating_add(1);
         env.storage().instance().set(&DataKey::PolicyCount, &index);
-        env.storage()
-            .persistent()
-            .set(&DataKey::Policy(index), &policy);
+        let key = DataKey::Policy(index);
+        env.storage().persistent().set(&key, &policy);
+        env.storage().persistent().extend_ttl(&key, TTL, TTL);
+        extend(&env);
         PolicyCreated {
             policy: policy.clone(),
             index,
@@ -117,3 +142,6 @@ impl PolicyFactoryContract {
         Ok(policy)
     }
 }
+
+#[cfg(test)]
+mod test;

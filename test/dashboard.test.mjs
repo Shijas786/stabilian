@@ -75,6 +75,8 @@ test('policy review rejects invalid triggers, timers, premiums and excess payout
   const long = policyTerms({ ...input, minutes: '8638' }, position, '1000000');
   assert.equal(long.expiry + long.grace - position.timestamp, 6 * 86400);
   assert.equal(terms.deadline, position.timestamp + 1800);
+  // Providers get half the term to fund, capped at 24 hours.
+  assert.equal(long.deadline, position.timestamp + 86400);
 });
 
 test('only fully backed active policies count toward borrower coverage', () => {

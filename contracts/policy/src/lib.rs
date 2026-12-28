@@ -71,6 +71,7 @@ pub enum PolicyError {
     SelfFunding = 12,
     InvalidQuote = 13,
     ExposureChanged = 14,
+    BarrierReached = 15,
 }
 
 #[contractclient(name = "OracleGuardClient")]
@@ -193,8 +194,16 @@ impl PolicyContract {
     }
 
     pub fn fund(env: Env, provider: Address) -> Result<(), PolicyError> {
-        if read_policy(&env).terms.trigger_price <= 0 {
+        let terms = read_policy(&env).terms;
+        if terms.trigger_price <= 0 {
             return Err(PolicyError::InvalidTrigger);
+        }
+        // A provider must never lock USDC into a vault the borrower can already settle.
+        let market = &terms.market;
+        let (price, _) =
+            OracleGuardClient::new(&env, &market.oracle_guard).quote(&market.oracle_asset);
+        if price <= terms.trigger_price {
+            return Err(PolicyError::BarrierReached);
         }
         fund(env, provider)
     }
@@ -411,6 +420,7 @@ fn read_policy(env: &Env) -> Policy {
 
 fn write_policy(env: &Env, policy: &Policy) {
     env.storage().instance().set(&DataKey::Policy, policy);
+    // Thirty days of ledgers outlives the longest policy and its grace period.
     env.storage().instance().extend_ttl(518_400, 535_680);
 }
 

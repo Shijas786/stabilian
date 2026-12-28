@@ -263,7 +263,7 @@ fn health_cannot_pay_after_expiry_or_leave_an_unsafe_loan() {
 
 #[test]
 fn premium_and_payout_are_fully_collateralized() {
-    let s = setup(75 * UNIT);
+    let s = setup(100 * UNIT);
     let (premium, collateral) = s.policy.payment_refs();
     assert_eq!(premium.address(), s.policy.address);
     assert_eq!(collateral.address(), s.policy.address);
@@ -275,6 +275,7 @@ fn premium_and_payout_are_fully_collateralized() {
     assert_eq!(s.token.balance(&s.policy.address), 10 * UNIT);
 
     s.policy.fund(&s.provider);
+    MockGuardClient::new(&s.env, &s.guard).set(&(75 * UNIT));
     assert_eq!(s.policy.get().status, PolicyStatus::Active);
     assert_eq!(s.token.balance(&s.policy.address), 500 * UNIT);
     assert_eq!(s.token.balance(&s.provider), 9_510 * UNIT);
@@ -289,9 +290,10 @@ fn premium_and_payout_are_fully_collateralized() {
 
 #[test]
 fn exercise_clears_a_liquidation_when_repayment_restores_health() {
-    let s = setup(75 * UNIT);
+    let s = setup(100 * UNIT);
     s.policy.deposit_premium();
     s.policy.fund(&s.provider);
+    MockGuardClient::new(&s.env, &s.guard).set(&(75 * UNIT));
     let pool = PoolClient::new(&s.env, &s.settlement_target);
     pool.start_auction(&s.borrower, &(150 * UNIT));
 
@@ -306,9 +308,10 @@ fn exercise_clears_a_liquidation_when_repayment_restores_health() {
 
 #[test]
 fn insufficient_repayment_preserves_auction_and_collateral() {
-    let s = setup(75 * UNIT);
+    let s = setup(100 * UNIT);
     s.policy.deposit_premium();
     s.policy.fund(&s.provider);
+    MockGuardClient::new(&s.env, &s.guard).set(&(75 * UNIT));
     let pool = PoolClient::new(&s.env, &s.settlement_target);
     pool.start_auction(&s.borrower, &(90 * UNIT));
 
@@ -364,9 +367,10 @@ fn borrower_recovers_premium_when_no_provider_funds() {
 
 #[test]
 fn a_funded_policy_cannot_be_settled_twice() {
-    let s = setup(75 * UNIT);
+    let s = setup(100 * UNIT);
     s.policy.deposit_premium();
     s.policy.fund(&s.provider);
+    MockGuardClient::new(&s.env, &s.guard).set(&(75 * UNIT));
     s.policy.settle();
 
     assert_eq!(s.policy.try_settle(), Err(Ok(PolicyError::InvalidStatus)));
@@ -385,9 +389,10 @@ fn guard_price_can_change_before_settlement() {
 
 #[test]
 fn repayment_cannot_exceed_remaining_debt() {
-    let s = setup(79 * UNIT);
+    let s = setup(100 * UNIT);
     s.policy.deposit_premium();
     s.policy.fund(&s.provider);
+    MockGuardClient::new(&s.env, &s.guard).set(&(79 * UNIT));
     PoolClient::new(&s.env, &s.settlement_target).set_debt(&(100 * UNIT));
     s.policy.settle();
     assert_eq!(s.policy.get().repaid, 100 * UNIT);
@@ -397,16 +402,17 @@ fn repayment_cannot_exceed_remaining_debt() {
 
 #[test]
 fn a_price_first_observed_after_expiry_cannot_trigger() {
-    let s = setup(79 * UNIT);
+    let s = setup(100 * UNIT);
     s.policy.deposit_premium();
     s.policy.fund(&s.provider);
+    MockGuardClient::new(&s.env, &s.guard).set(&(79 * UNIT));
     s.env.ledger().set_timestamp(s.expires_at + 1);
     assert_eq!(s.policy.try_settle(), Err(Ok(PolicyError::PolicyExpired)));
 }
 
 #[test]
 fn closed_debt_and_self_funding_are_rejected() {
-    let s = setup(79 * UNIT);
+    let s = setup(100 * UNIT);
     s.policy.deposit_premium();
     assert_eq!(
         s.policy.try_fund(&s.borrower),
@@ -417,4 +423,18 @@ fn closed_debt_and_self_funding_are_rejected() {
         s.policy.try_fund(&s.provider),
         Err(Ok(PolicyError::InvalidPosition))
     );
+}
+
+#[test]
+fn a_provider_cannot_fund_a_policy_that_can_already_settle() {
+    let s = setup(80 * UNIT);
+    s.policy.deposit_premium();
+    assert_eq!(
+        s.policy.try_fund(&s.provider),
+        Err(Ok(PolicyError::BarrierReached))
+    );
+    assert_eq!(s.token.balance(&s.provider), 10_000 * UNIT);
+    MockGuardClient::new(&s.env, &s.guard).set(&(80 * UNIT + 1));
+    s.policy.fund(&s.provider);
+    assert_eq!(s.policy.get().status, PolicyStatus::Active);
 }

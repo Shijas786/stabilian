@@ -7,7 +7,7 @@ import { fundingArgs } from '../client/offer.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 import {
   addr, balance, bytes, i128, invoke, market, pool, roles, server, struct, sym,
-  u64, unit, usdc, view, write,
+  u64, unit, usdc, view, write, nearTrigger,
 } from './stellar.mjs';
 
 const { borrower, provider } = roles();
@@ -65,7 +65,7 @@ async function create(label, trigger, duration) {
 
 async function confirm({ row, signed }, expected) {
   const { vault } = row;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 720; i++) {
     const policy = await view(vault, 'get');
     if (policy.status[0] === 'Active') {
       await delay(5000);
@@ -108,6 +108,7 @@ if (health) {
   await confirm(await create('refund', -11000000n, 120), 'Expired');
 } else {
   record.price = await view(guard.address, 'price', sym('XLM'));
-  await confirm(await create('repayment', record.price * 105n / 100n, 600), 'Triggered');
+  // The worker repays when the live feed next ticks under the trigger.
+  await confirm(await create('repayment', await nearTrigger(guard.address), 3600), 'Triggered');
   await confirm(await create('refund', record.price / 2n, 120), 'Expired');
 }

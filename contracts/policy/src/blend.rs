@@ -10,6 +10,8 @@ const REPAY: u32 = 5;
 const DELETE_LIQUIDATION_AUCTION: u32 = 9;
 pub const RATE_SCALAR: i128 = 1_000_000_000_000;
 const UNIT: i128 = 10_000_000;
+// Health triggers act on Blend's price, so it must be recent.
+const MAX_PRICE_AGE: u64 = 3_600;
 
 #[contracttype]
 pub struct PoolConfig {
@@ -76,7 +78,7 @@ pub fn risk(env: &Env, terms: &PolicyTerms) -> Result<Risk, PolicyError> {
             .lastprice(&Asset::Stellar(asset.clone()))
             .ok_or(PolicyError::InvalidQuote)?;
         let now = env.ledger().timestamp();
-        if p.price <= 0 || p.timestamp > now || now - p.timestamp > 86_400 {
+        if p.price <= 0 || p.timestamp > now || now - p.timestamp > MAX_PRICE_AGE {
             return Err(PolicyError::InvalidQuote);
         }
         Ok(p)
