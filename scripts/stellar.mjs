@@ -1,7 +1,6 @@
 import {
   Account,
   Address,
-  BASE_FEE,
   Contract,
   Keypair,
   Networks,
@@ -56,7 +55,8 @@ export function roles() {
 }
 
 function transaction(source, op) {
-  return new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+  // Allow up to 0.001 testnet XLM for inclusion during surge pricing, before resource fees.
+  return new TransactionBuilder(source, { fee: '10000', networkPassphrase: Networks.TESTNET })
     .addOperation(op)
     .setTimeout(90)
     .build();
