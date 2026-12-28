@@ -1,4 +1,5 @@
 @font-face{font-family:Geist;src:url(fonts/geist.woff2)}
+@font-face{font-family:Stabilian;src:url(fonts/geist.woff2);font-weight:655;font-display:swap}
 @font-face{font-family:Mono;src:url(fonts/mono.woff2)}
 @font-face{font-family:Lora;src:url(fonts/lora-latin-wght-normal.woff2)}
 *{box-sizing:border-box}
@@ -14,7 +15,7 @@ header{height:9vh;min-height:68px;top:0}
 a,button{color:inherit;font:inherit;text-decoration:none;min-height:44px}
 a:focus-visible,button:focus-visible{outline:2px solid var(--mark);outline-offset:3px}
 button{border:none;background:none;padding:0;cursor:pointer}
-.brand{font-weight:590;font-size:20px;gap:11px;letter-spacing:-.05em}.brand svg{color:var(--mark)}
+.brand{color:#102e27;font-family:Stabilian,Geist,sans-serif;font-weight:655;font-size:20px;gap:7px;letter-spacing:-.046em}
 .controls{gap:30px;font-size:14px}.position{border-bottom:1px solid #726d61;gap:16px;letter-spacing:-.015em}.position span{font-size:20px;font-weight:350}
 .titles{position:absolute;top:14%;width:100%;text-align:center;pointer-events:none}
 .titles>div{position:absolute;inset:0 0 auto;padding:0 20px}
@@ -44,7 +45,7 @@ a:hover,button:hover{color:var(--mark)}
 .backdrop:after{content:"";position:absolute;inset:0;background:url(grain.png) 0 0/256px 256px;opacity:.5}
 @media(max-width:860px){.mist{inset:-30%}}
 @media(max-width:700px){
-:root{--p:5vw}.brand{font-size:16px;gap:7px}.brand svg{width:25px;height:26px}.controls{gap:13px}.position{font-size:13px;gap:6px}.position span{font-size:16px}
+:root{--p:5vw}.brand{font-size:16px;gap:5px}.brand img{width:25px;height:25px}.controls{gap:13px}.position{font-size:13px;gap:6px}.position span{font-size:16px}
 .kicker,.micro,.next{font-size:10px}.titles{top:15%}h1{font-size:min(10.9vw,7.5vh);margin-top:21px}h2{font-size:8.15vw}p{max-width:34ch;font-size:15px}.progress{width:56px}
 }
 @media(max-width:450px){.controls{gap:5px}.position{font-size:12px}.position span{font-size:15px}.brand{font-size:15px}.micro{font-size:9px;letter-spacing:.04em}.progress{width:39px}.next{font-size:10px;letter-spacing:.06em}.kicker{font-size:9px}}

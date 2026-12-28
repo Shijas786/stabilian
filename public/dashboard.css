@@ -39,8 +39,8 @@ button:active,nav a:active{transform:scale(.97)}
 :focus-visible{outline:3px solid #007d64;outline-offset:4px}
 :disabled{opacity:.62;cursor:wait}
 .word,nav a{text-decoration:none}
-.word{gap:.5em;font-size:1.3em;font-weight:675;letter-spacing:-.065em}
-.word svg{width:1.46em}
+.word{color:#102e27;gap:.32em;font-size:1.3em;font-weight:655;letter-spacing:-.046em}
+.word img{width:1.46em;height:auto}
 nav,.glass,.columns>section,dialog{
   border:1px solid #ffffffa6;background:linear-gradient(128deg,#ffffffa8,#f6fffb52 56%,#ffffff80);box-shadow:var(--rim);
   -webkit-backdrop-filter:blur(22px) saturate(145%);
@@ -223,7 +223,6 @@ main:not(.loading) .columns{animation-delay:.08s}
   .legend>div{font-size:12px}
   .legend .feed{top:5.4em}
   dt,dd{font-size:13px;padding:.45em 0}
-  .word{gap:.32em}
   #connect{font-size:.93em;padding-inline:1em}
   #capital .row>div{max-width:47%;overflow-wrap:anywhere}
   #capital b{font-size:1.18em}
