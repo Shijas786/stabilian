@@ -25,7 +25,6 @@ test('health agreement and premium guide use the same stressed position on both 
   assert.equal(terms.trigger, -11000000n);
   for (const trigger of ['1', '1.8', '2.1']) assert.throws(() => policyTerms({ ...input, trigger }, p, unit));
   const plan = preview(p, terms.trigger, unit, terms.expiry);
-  assert.equal(preview({ ...p, market: { price: unit } }, 1n, unit, terms.expiry), null);
   assert.ok(plan.shortfall > 0n && plan.minimum > -terms.trigger);
   assert.ok(riskRows(plan, terms.premium, unit).some(([, value]) => value.includes('Warning')));
   const [method, ...args] = fundingArgs(xlm, terms.trigger, plan.minimum);
@@ -35,6 +34,18 @@ test('health agreement and premium guide use the same stressed position on both 
   assert.ok(preview(p, -17500000n, unit, 180000).suggested > plan.suggested);
   assert.equal(preview(p, terms.trigger, 10n * unit, terms.expiry).shortfall, 0n);
   assert.equal(preview(p, unit, unit, terms.expiry), null);
+});
+
+test('a price trigger below projection precision can still be funded after preflight', async () => {
+  const p = { ...risk(collateral, loan), timestamp: 100, market: { price: unit } };
+  const terms = { max_payout: unit, premium: 1n, trigger_price: 1n, funding_deadline: 300n, borrower: usdc };
+  const plan = preview(p, terms.trigger_price, unit, 600n);
+  assert.equal(plan, null);
+  assert.ok(riskRows(plan, 1n, unit).some(([, value]) => value === 'Unavailable'));
+  const quote = await fundingQuote({ terms, status: ['AwaitingFunding'] }, 100n, unit, xlm, unit, async () => {
+    assert.equal(fundingArgs(xlm, terms.trigger_price, plan?.minimum)[0], 'fund');
+  });
+  assert.equal(quote.canFund, true);
 });
 
 test('rounds debt up, collateral down, and finds the first safe XLM tick', () => {
