@@ -1,6 +1,5 @@
 {
   "buildCommand": "npm test",
   "outputDirectory": "public",
-  "functions": { "api/*.js": { "maxDuration": 60 } },
-  "rewrites": [{ "source": "/", "destination": "/api/policies" }]
+  "functions": { "api/*.js": { "maxDuration": 60 } }
 }
