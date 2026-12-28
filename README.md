@@ -8,16 +8,25 @@ A borrower with XLM collateral and USDC debt chooses a price barrier, premium, p
 
 | Step | Receipt | Result |
 | --- | --- | --- |
-| Open position | [Blend submit](https://stellar.expert/explorer/testnet/tx/ddaa23e645ab010d43cdf679d99080f6ed99b355e2ae033701667fe30b21a160) | 1,000 XLM supplied as collateral; 60 USDC borrowed |
-| Earlier deployment | [Previous payment](https://stellar.expert/explorer/testnet/tx/3cd2a120f601d0c140c1fde6c74790d5da601eb58021e1cc345ec4b67d08e856) | 20 USDC repaid before the current run, leaving 360717052 debt share units |
-| Buy protection | [Create](https://stellar.expert/explorer/testnet/tx/a4a74eb19ee7b02c2ff93637aa873687d628f48b00320b76c5fda0877c706f38) · [Deposit](https://stellar.expert/explorer/testnet/tx/0778a36e2492fadaa3197d096a518f3639c9f025462b0f3fc2531efe8179f924) · [Fund](https://stellar.expert/explorer/testnet/tx/3c673b0df5770668d02635d725a446023736245cb1fbd12e8f265afbc682a472) | 1 USDC premium; 20 USDC locked |
-| Repay | [Settle and repay](https://stellar.expert/explorer/testnet/tx/34c3c52b1a3ea441db1779627de27577d0409cf1ea9dca4dab930072f288a88c) | 20 USDC to Blend; debt shares fell from 360717052 to 180360184 base units |
-| Second vault | [Create](https://stellar.expert/explorer/testnet/tx/e0f971d137cae2830a0d97d605d7410f3b0bf8293663156b8ac59375aaa8f914) · [Deposit](https://stellar.expert/explorer/testnet/tx/76364b4d46eb2410b9bcb4034f13128e5ada0e29a4f4786a2c0e6441a082174b) · [Fund](https://stellar.expert/explorer/testnet/tx/ab907c527a314e4cdd12132b653200d66c6b275ac68d8832f0bf70c8b5155e26) | Trigger below spot; settlement rejected |
-| Refund | [Expire](https://stellar.expert/explorer/testnet/tx/8e8a9e003b3e5f3d5d2459cb428449a2a112e78912fed7eac3a79c32732b7410) | Provider balance rose from 944 to 964 USDC; both vaults closed empty |
+| Borrow | [Blend submit](https://stellar.expert/explorer/testnet/tx/ad01e08edbe25c9290bd2ff79a14ec60b55ddb07bc7fa9e3b29a694e55e34f3a) | 39.9991433 USDC against existing XLM collateral |
+| Buy protection | [Create](https://stellar.expert/explorer/testnet/tx/f5700bca2b3d89ec33c9ab9f7c3ccf0c39566d707aa5fe70b045bd23214c5d8d) · [Deposit](https://stellar.expert/explorer/testnet/tx/0d6ffd9374b3704ea3b8236430317ed9ac73a5bed7fa0150d8746558ef75dafc) · [Fund](https://stellar.expert/explorer/testnet/tx/68749de5d38ffbbfee0714cffea8d0dac8d4d9407816154563c48635a769eaf0) | 1 USDC premium; 20 USDC locked |
+| Repay | [Settle and repay](https://stellar.expert/explorer/testnet/tx/59c07aa0b956ceb8db6695b989c68ba9a7c20d9680fe33102185b7e47e76b980) | 20 USDC to Blend; debt shares fell from 541057356 to 360704946 base units |
+| Second vault | [Create](https://stellar.expert/explorer/testnet/tx/7a7fd691c809455277c77c78528e6272cf48c6a85c9b6c67ab386bc4dd81f2bb) · [Deposit](https://stellar.expert/explorer/testnet/tx/8479bde4262e9311b57a43c014d3737d8268e8c2737d8edb8fba2f41fbfb4e13) · [Fund](https://stellar.expert/explorer/testnet/tx/58cf83337df4835e744e02b309257e5d80092b45c167abdaf9d2efbdb0fe1852) | Trigger below spot; settlement rejected |
+| Refund | [Sponsored expiry](https://stellar.expert/explorer/testnet/tx/fb089dcb81cb8016b85b273902fd9879963b924cd85c4af52cc36435911da23f) | Provider balance rose from 926 to 946 USDC; both vaults closed empty |
 
-The first barrier was intentionally **above** the live price ($0.1174305 vs. $0.1118386) to exercise settlement. This was not a market crash. Blend's testnet pool prices XLM separately from the price used for protection. The receipts prove repayment, not prevention of liquidation.
+The first barrier was intentionally **above** the live price ($0.1162507 vs. $0.1107150) to exercise settlement. This was not a market crash. Blend's testnet pool prices XLM separately from the price used for protection. The receipts prove repayment, not prevention of liquidation.
 
 [Deployment IDs, uploads and Wasm hashes](deployment.json) · [Inputs, positions, transactions and final states](evidence.json). Prices, token amounts and debt shares in the JSON use seven decimal places; timestamps are Unix seconds. Debt shares are not a USDC balance.
+
+## Live services
+
+- [Borrower risk](https://stabilian.vercel.app/api/position?address=GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS): pass a `G…` or `C…` address. `healthFactor` is risk-adjusted collateral divided by risk-adjusted liabilities, scaled by `10^decimals`, or `null` without debt. `xlmThreshold` is the lowest safe Blend price tick with other prices and rates fixed; it is `null` without relevant exposure or with XLM liabilities. Reads span the reported ledger range, not an atomic snapshot. `market` is the separate protection quote, or `null` when unavailable.
+- [Policy feed](https://stabilian.vercel.app/api/policies): up to five newest vaults. Pass `?before=<next>` for the next page. `payment_refs()` returns Protocol 30 muxed contract addresses for premium (ID 1) and collateral (ID 2). Both credit the same vault. Use `deposit_premium` and `fund`, **not direct transfers**, to update policy state.
+- [Passkey client](client/passkeys.mjs): on HTTPS, `passkeys()` uses WebAuthn and IndexedDB. Call `create(label)`, `connect()` to restore a local session, `connect(true)` to prompt, `invoke(contractId, method, ...scVals)` to sign, or `disconnect()`. A new account still needs collateral. `POST /api/relay` accepts `{func, auth}` as base64 XDR and uses a server-only `CHANNELS_API_KEY` for OpenZeppelin Channels. Sponsorship covers the configured account deployment, self-directed Blend collateral/borrow/repay calls, policy creation and permitted vault actions. It does not cover token transfers.
+
+The [smart-account run](passkey-evidence.json) used a **software WebAuthn signer**, not a physical authenticator. It [deployed an account](https://stellar.expert/explorer/testnet/tx/26da639d52af9992b429c0eaa4c86bf95804990e9e4db0944312f4d100f22e04), [supplied 50 XLM and borrowed 5 USDC](https://stellar.expert/explorer/testnet/tx/cae40a92799d0b1b49e58107e67f9cc002851789a27a3cfc7b5d5578caf25a05), then [settled with sponsored fees](https://stellar.expert/explorer/testnet/tx/4cf1b3ab8d7f489e6288366ab57d9bd1d760a6ad9b002c7c70db14e943c79f87). Debt fell from 45088013 to 15 share units, not zero.
+
+**Funding boundary:** [Circle's Stellar CCTP](https://developers.circle.com/cctp/references/stellar) mints [Circle USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses), not this pool's [Blend testnet asset](https://stellar.expert/explorer/testnet/asset/USDC-GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56). A provider would need a separate conversion before signing `fund`. Direct cross-chain deposits are not supported.
 
 ## Check the receipts without a wallet
 
@@ -25,16 +34,21 @@ Use Node.js 22.12+ and npm. No keys or funded accounts are needed.
 
 ```sh
 npm ci --ignore-scripts
+npm test
 npm run verify
+npm run verify -- --passkey
+npm run registry
 ```
 
-This reads deployed Wasm, checks the recorded hashes and successful transaction ledgers, and queries each vault's final state and USDC balance. Historical balance deltas are assertions from the recorded run. Testnet resets and history retention can remove old data.
+This reads deployed Wasm, checks the recorded hashes and successful transaction ledgers, decodes payment references and queries each vault's final state and USDC balance. Historical balance deltas are assertions from the recorded run. The optional passkey check requires recent RPC history. Testnet resets and history retention can remove old data.
+
+Registry records: [guard](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-guard), [factory](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-factory), [policy](https://stellar-registry-testnet.fly.dev/v1/wasms/unverified/stabilian-policy). Publication under `unverified` and byte-for-byte checks are **not** independent build verification. The [release workflow](.github/workflows/release.yml) requests Stellar Expert build attestations when the deployment manifest changes on `main`. `npm run registry -- --require-verified` fails unless the Registry reports verification for all three.
 
 ## Contracts and trust assumptions
 
-- [Factory](contracts/factory/src/lib.rs) · [deployment](https://stellar.expert/explorer/testnet/tx/632f8fdd2cb46213a4f6fd3644b37bfb1b21077832c2d446b13270ebcc3daade). Borrowers authorize their terms. The factory fixes the pool, tokens and guard. Each vault has its own address and balance but shares a Protocol 28 executable reference. **The factory admin can replace the code of all vaults**, including funded ones. This testnet deployment is not audited.
-- [Vault](contracts/policy/src/lib.rs) · [Wasm](https://stellar.expert/explorer/testnet/tx/e2fb75669c35ca4b8f54e8a092978fdaf7454c554565b156aae4e0c2b483a6bd). The borrower can recover an unmatched premium after the funding deadline. No partial funding. Policies last at most 24 days, plus up to a day of grace. After grace, anyone can return unclaimed collateral to its provider.
-- [Guard](contracts/oracle-guard/src/lib.rs) · [deployment](https://stellar.expert/explorer/testnet/tx/944a2e31de988dddaa5b0dfbb50b083de049f2a386f00820610f971702667ebf). Both [Reflector](https://reflector.network/docs) (maximum age 10 minutes) and [Chainlink](https://docs.chain.link/data-feeds/stellar) (4 hours) must return positive, nonfuture prices. The median is valid only if the spread is at most 1.5% of the median. A [separate guard](https://stellar.expert/explorer/testnet/tx/891c5c7ed3aca6176ad889d84cd0980378ad86bad224cc42d753b095973a5bbe) with a one-second Reflector limit rejected a stale quote with error 5 at preflight. No failed transaction was broadcast.
+- [Factory](contracts/factory/src/lib.rs) · [deployment](https://stellar.expert/explorer/testnet/tx/d05fc829138ecd5515e6a7cbaaa669c16bf13b324916fe5d3ba12560daa626cc). Borrowers authorize their terms. The factory fixes the pool, tokens and guard. Each vault has its own address and balance but shares a Protocol 28 executable reference. **The factory admin can replace the code of all vaults**, including funded ones. This testnet deployment is not audited.
+- [Vault](contracts/policy/src/lib.rs) · [Wasm](https://stellar.expert/explorer/testnet/tx/a949cd66d14573b0c38eb60ce481f388d19665d8ebc5089c72cd913b4bd88a2e). The borrower can recover an unmatched premium after the funding deadline. No partial funding. Policies last at most 24 days, plus up to a day of grace. After grace, anyone can return unclaimed collateral to its provider.
+- [Guard](contracts/oracle-guard/src/lib.rs) · [deployment](https://stellar.expert/explorer/testnet/tx/190c5a1be17504d2a0aeda0e88d80f31a8499bb82d187fe891b7654a79136cd5). Both [Reflector](https://reflector.network/docs) (maximum age 10 minutes) and [Chainlink](https://docs.chain.link/data-feeds/stellar) (4 hours) must return positive, nonfuture prices. The median is valid only if the spread is at most 1.5% of the median. A [separate guard](https://stellar.expert/explorer/testnet/tx/bec39748f807ad67b6c3bdbd7bbea1c921ddce34ba31051edef5c73d37b7f88f) with a one-second Reflector limit rejected a stale quote with error 5 at preflight. No failed transaction was broadcast.
 - [Blend adapter](contracts/policy/src/blend.rs). The vault checks XLM collateral and USDC debt at deposit, funding and settlement. It caps repayment at remaining debt, checks that shares actually fell, and refunds unused collateral to the provider. A closed position cannot claim. Policies do not reserve debt exclusively; other repayments can reduce the amount covered.
 
 If Blend has already opened a liquidation auction, the vault requests repayment and auction cancellation together. Blend must accept the resulting position's health and collateral or the whole transaction reverts. [Contract tests](contracts/policy/src/test.rs) cover both outcomes; the live position above had no active auction.
@@ -64,6 +78,8 @@ npm run verify
 ```
 
 The account step uses Friendbot and Blend's one-time faucet. The run requires a liquid Blend testnet pool and fresh, agreeing feeds. It submits real testnet transactions and waits for the second policy to expire. The remaining testnet debt stays open.
+
+For sponsored runs, deploy the API with the matching manifest and set `SHIELD_RELAY_URL` to its `/api/relay` URL for expiry. For `npm run e2e:passkey`, set `SHIELD_ORIGIN` to that API's HTTPS origin and inject `STABILIAN_PASSKEY_TEST` (base64 PKCS#8 DER disposable P-256 key) alongside the roles. This creates a new testnet account, uses 50 XLM from the borrower and 5 USDC from the provider, and overwrites the passkey receipts. Use only disposable test funds; the software signer does not persist a browser session.
 
 ## License
 

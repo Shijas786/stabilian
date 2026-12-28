@@ -4,8 +4,23 @@ mod blend;
 use shield_types::PolicyTerms;
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token,
-    Address, Env, Symbol,
+    xdr::{FromXdr, ToXdr},
+    Address, Env, MuxedAddress, Symbol,
 };
+
+const PREMIUM: u64 = 1;
+const COLLATERAL: u64 = 2;
+
+fn payment_address(env: &Env, id: u64) -> MuxedAddress {
+    // Protocol 30 SCV_ADDRESS: replace the contract discriminant with
+    // SC_ADDRESS_TYPE_MUXED_CONTRACT (5), then insert id before ContractID.
+    let contract = env.current_contract_address().to_xdr(env);
+    let mut value = contract.slice(..8);
+    value.set(7, 5);
+    value.extend_from_slice(&id.to_be_bytes());
+    value.append(&contract.slice(8..));
+    MuxedAddress::from_xdr(env, &value).unwrap()
+}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -139,6 +154,13 @@ impl PolicyContract {
         read_policy(&env)
     }
 
+    pub fn payment_refs(env: Env) -> (MuxedAddress, MuxedAddress) {
+        (
+            payment_address(&env, PREMIUM),
+            payment_address(&env, COLLATERAL),
+        )
+    }
+
     pub fn deposit_premium(env: Env) -> Result<(), PolicyError> {
         let mut policy = read_policy(&env);
         if policy.status != PolicyStatus::AwaitingPremium {
@@ -151,7 +173,7 @@ impl PolicyContract {
         blend::validate_position(&env, &policy.terms)?;
         token::Client::new(&env, &policy.terms.market.payout_asset).transfer(
             &policy.terms.borrower,
-            env.current_contract_address(),
+            payment_address(&env, PREMIUM),
             &policy.terms.premium,
         );
         policy.status = PolicyStatus::AwaitingFunding;
@@ -181,7 +203,7 @@ impl PolicyContract {
         let token = token::Client::new(&env, &policy.terms.market.payout_asset);
         token.transfer(
             &provider,
-            env.current_contract_address(),
+            payment_address(&env, COLLATERAL),
             &policy.terms.max_payout,
         );
         token.transfer(

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { Contract, scValToNative } from '@stellar/stellar-sdk';
 import { strict as assert } from 'node:assert';
 import { setTimeout as delay } from 'node:timers/promises';
 import deployment from '../deployment.json' with { type: 'json' };
@@ -56,8 +57,10 @@ await assert.rejects(view(strictGuard, 'price', sym('XLM')), (error) => {
   return error.message.includes('Error(Contract, #5)');
 });
 result.staleCheck.ledger = (await server.getLatestLedger()).sequence;
-if ((await debt()) === 0n) {
-  result.opening = { xlm: 1000n * unit, borrow: 60n * unit };
+const reserve = await view(pool, 'get_reserve', addr(usdc));
+const outstanding = (await debt()) * reserve.data.d_rate / 1_000_000_000_000n;
+if (outstanding <= payout * 2n) {
+  result.opening = { xlm: outstanding ? 0n : 1000n * unit, borrow: 60n * unit - outstanding };
   await act(
     'open',
     borrower,
@@ -66,7 +69,8 @@ if ((await debt()) === 0n) {
     addr(owner),
     addr(owner),
     addr(owner),
-    vec(request(xlm, 2, result.opening.xlm), request(usdc, 4, result.opening.borrow)),
+    vec(...(result.opening.xlm ? [request(xlm, 2, result.opening.xlm)] : []),
+      request(usdc, 4, result.opening.borrow)),
   );
 }
 result.initialPosition = await position();
@@ -94,6 +98,7 @@ async function fund(label, trigger, seconds) {
     }),
   );
   console.log(label, policy);
+  result[label].references = await view(policy, 'payment_refs');
   const providerBefore = await balance(seller);
   await act(`${label}Deposit`, borrower, policy, 'deposit_premium');
   assert.equal(await balance(policy), premium);
@@ -123,7 +128,21 @@ const expiring = await fund('expiring', price / 2n, 75);
 await assert.rejects(view(expiring, 'settle'), /Error\(Contract, #8\)/);
 const { expiry, grace } = result.expiring.terms;
 await delay(Math.max(0, expiry + grace + 8 - now()) * 1000);
-await act('expire', provider, expiring, 'expire');
+if (process.env.SHIELD_RELAY_URL) {
+  const func = new Contract(expiring).call('expire').body.invokeHostFunctionOp.hostFunction;
+  const response = await fetch(process.env.SHIELD_RELAY_URL, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ func: func.toXdr('base64'), auth: [] }),
+  });
+  assert.ok(response.ok, `Expiry sponsor HTTP ${response.status}`);
+  const { data: { hash } } = await response.json();
+  const tx = await server.pollTransaction(hash, { attempts: 40 });
+  assert.equal(tx.status, 'SUCCESS');
+  result.transactions.expire = { contract: expiring, method: 'expire', hash, ledger: tx.ledger,
+    value: tx.returnValue && scValToNative(tx.returnValue), sponsored: true };
+} else {
+  await act('expire', provider, expiring, 'expire');
+}
 result.expiring.providerAfter = await balance(seller);
 assert.equal(result.expiring.providerAfter, result.expiring.providerFunded + payout);
 assert.equal(await balance(expiring), 0n);
