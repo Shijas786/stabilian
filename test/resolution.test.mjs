@@ -11,4 +11,5 @@ test('phone drawings supersample above native resolution in both orientations', 
     assert.deepEqual(drawingSize(w, h, dpr, true), [w * dpr, h * dpr]);
   }
   assert.deepEqual(drawingSize(1440, 900, 2), [2880, 1800]);
+  assert.deepEqual(drawingSize(1440, 900, 2, true), [1800, 1125]);
 });

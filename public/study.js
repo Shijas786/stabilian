@@ -6,9 +6,10 @@ let still=system.matches
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const part=(p,a,b)=>ease((p-a)/(b-a))
-let waveLeft,waveWidth,waveY,slowFrames=0,reduced=false
+let waveLeft,waveWidth,waveY,slowFrames=0,reduced=false,extent
 function resize(){
  W=Math.max(1,innerWidth);H=Math.max(1,innerHeight)
+ extent=Math.max(1,document.documentElement.scrollHeight-H)
  waveLeft=0;waveWidth=W;waveY=H*.63
  const [width,height]=drawingSize(W,H,devicePixelRatio,reduced&&!still)
  if(cv.width!==width)cv.width=width
@@ -27,6 +28,14 @@ function sketch(p,t){
  for(const path of paths){
   const {points,start,dur,side,fraction:f}=path
   const u=ease((p-start)/dur),v=1-u
+  if(!u){
+   ctx.globalAlpha=path.weight
+   ctx.lineWidth=path.width
+   ctx.beginPath()
+   pencilWave(f,t,base,L,waveLeft,waveWidth,ctx)
+   ctx.stroke()
+   continue
+  }
   const curve=pencilWave(f,t,base,L,waveLeft,waveWidth)
   const sweep=sin(u*PI)*L*.095*side
   const float=still?0:arrival*unit*(path.group>=.48?12*sin(t*1.22):path.group>=.2?6*sin(t*1.22-path.group*6):0)
@@ -45,27 +54,24 @@ function sketch(p,t){
  }
  ctx.globalAlpha=1
 }
+const first=$('#chapter').content.firstElementChild
 const chapters=[{
  tag:'Blend protection',title:'One policy.',accent:'One vault.',
- description:$('.feature p').textContent,short:'Vault',alt:cv.getAttribute('aria-label'),drawing:paths
+ description:first.querySelector('p').textContent,short:'Vault',alt:cv.getAttribute('aria-label'),drawing:paths
 },...featureStudies(stellar,count)]
 const last=chapters.length
 const nextButton=$('.next')
-document.body.style.height=`${100+165*last}vh`
+document.body.style.height=`${100+100*last}vh`
 let current=-1
 const number=n=>String(n).padStart(2,'0')
-const titles=$('.titles'),first=$('.feature')
+const titles=$('.titles')
 const panels=[$('#opening'),...chapters.map((item,i)=>{
- const panel=i?first.cloneNode(true):first
+ const panel=first.cloneNode(true)
  panel.querySelector('.kicker').textContent=`${number(i+1)}  /  ${item.tag}`
  panel.querySelector('h2').replaceChildren(item.title+' ',Object.assign(document.createElement('i'),{textContent:item.accent}))
  panel.querySelector('p').textContent=item.description
- if(i)titles.append(panel)
  return panel
 })]
-const copy=panels.map(panel=>({
- panel,title:panel.querySelector('h1,h2'),label:panel.querySelector('.kicker'),description:panel.querySelector('p')
-}))
 const mist=$('.mist'),ember=$('.ember'),tint=$('.tint')
 const colors=[
  [150,178,182],[140,182,168],[166,184,140],[134,168,206],
@@ -82,22 +88,43 @@ function backdrop(k,u){
  tint.style.backgroundColor=`rgb(${rgb.join(',')})`
  tint.style.opacity=.58*(1-warmth)
  mist.style.transform=still?'none':`translate(${4*sin(scene*.9)}%,${3.5-1.1*scene}%) scale(${1.06*(1.12+.05*sin(scene*1.3))}) rotate(${scene*1.2}deg)`
- const offset=still?0:scene-current
- panels[current].style.opacity=Math.max(.35,clamp(1.75-Math.abs(offset)*4.6))
- panels[current].style.transform=`translateY(${-offset*90}px)`
 }
 function selectChapter(n){
  if(current===n)return
- if(current>=0)panels[current].setAttribute('aria-hidden','true')
+ const previous=current
  current=n
- panels[n].setAttribute('aria-hidden','false')
+ titles.replaceChildren(panels[n])
+ if(!still&&previous>=0){
+  const dy=n>previous?14:-14
+  panels[n].animate([{opacity:0,transform:`translateY(${dy}px)`},{opacity:1,transform:'none'}],
+   {duration:220,easing:'ease-out'})
+ }
  const item=chapters[Math.max(n-1,0)]
- if($('.micro'))$('.micro').innerHTML=`<b>${number(Math.max(1,n))}</b> &nbsp; / &nbsp; ${item.short}`
  cv.setAttribute('aria-label',n?item.alt:'Flowing pencil strokes that assemble into a Stellar token when you scroll.')
  document.body.classList.toggle('reverse',n===last)
- const label=nextButton.querySelector('span')
- if(label)label.textContent=n===last?'Back to lines':n===0?'Scroll to assemble':'Next feature'
- else nextButton.setAttribute('aria-label',n===last?'Back to top':'Scroll down')
+ nextButton.setAttribute('aria-label',n===last?'Back to top':'Scroll down')
+}
+// Settled illustrations only drift vertically. Reuse their contours between transitions.
+function settled(drawing,t){
+ ctx.clearRect(0,0,W,H)
+ const unit=L/1024
+ ctx.save()
+ const sx=cv.width/W,sy=cv.height/H
+ ctx.strokeStyle=ink
+ ctx.lineCap='round'
+ ctx.lineJoin='round'
+ ctx.lineWidth=Math.max(.67,clamp(L/520)*.97)/unit
+ for(const stroke of drawing){
+  if(!stroke.contour){
+   const path=new Path2D()
+   for(const [x,y] of stroke.points)path.lineTo(x,y)
+   stroke.contour=path
+  }
+  ctx.setTransform(sx*unit,0,0,sy*unit,sx*X,sy*(Y+unit*liftAt(stroke,t,still)))
+  ctx.globalAlpha=stroke.opacity
+  ctx.stroke(stroke.contour)
+ }
+ ctx.restore()
 }
 function morph(a,b,progress,t){
  ctx.clearRect(0,0,W,H)
@@ -130,8 +157,7 @@ function morph(a,b,progress,t){
  }
  ctx.globalAlpha=1
 }
-const extent=()=>document.documentElement.scrollHeight-innerHeight
-const progress=()=>clamp(scrollY/extent())*last
+const progress=()=>clamp(scrollY/extent)*last
 let scene
 function draw(now){
  frame=0
@@ -146,12 +172,11 @@ function draw(now){
  if(!still)clock+=dt
  prev=now
  const raw=progress()
- const timing=typeof compose==='function'?pacing[style]:{hold:.12,follow:5.5}
  if(still||scene===undefined||Math.abs(raw-scene)<.0001)scene=raw
- else scene+=(raw-scene)*(1-Math.exp(-dt*timing.follow))
+ else scene+=(raw-scene)*(1-Math.exp(-dt*13))
  // Hold each finished drawing at both ends of the scroll interval.
  const k=Math.min(last-1,Math.floor(scene))
- const u=clamp((scene-k-timing.hold)/(1-2*timing.hold))
+ const u=clamp((scene-k-.06)/.88)
  // The opening is already a wave. Later transitions need a wave still before the next illustration.
  let step=u
  if(still){
@@ -160,10 +185,10 @@ function draw(now){
  }
  const index=still?k+Math.floor(step):Math.round(scene)
  selectChapter(index)
- if(typeof compose==='function')compose(index,k,step)
- else backdrop(k,u)
- document.documentElement.style.setProperty('--pencil',scene/last)
- if(k===0)sketch(step,clock)
+ backdrop(k,u)
+ if(step===1)settled(chapters[k].drawing,clock)
+ else if(k>0&&step===0)settled(chapters[k-1].drawing,clock)
+ else if(k===0)sketch(step,clock)
  else morph(chapters[k-1].drawing,chapters[k].drawing,step,clock)
  if(!still)request()
 }
@@ -179,8 +204,8 @@ let travel
 function halt(){cancelAnimationFrame(travel)}
 function goTo(n){
  halt()
- const y0=scrollY,end=extent()*n/last,start=performance.now()
- const ms=n===1&&current===0?4200:Math.max(1800,Math.abs(n-progress())*1050)
+ const y0=scrollY,end=extent*n/last,start=performance.now()
+ const ms=Math.min(1500,Math.max(400,Math.abs(n-progress())*900))
  function run(now){
   const f=still?1:clamp((now-start)/ms)
   scrollTo(0,y0+(end-y0)*ease(f))

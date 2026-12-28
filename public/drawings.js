@@ -81,11 +81,16 @@ paths.forEach((path,i)=>{
  path.side=rand()>.5?1:-1
  path.fraction=((i*73)%count)/count
 })
-function pencilWave(f,t,base,L,leftEdge,width){
+function pencilWave(f,t,base,L,leftEdge,width,ctx){
  const left=base+L*(1.26*(f-.5)+.072*sin(f*6+t*.26))
  const right=base-L*(.97*(f-.5)+.09*cos(f*5+t*.18))
  const wave=L*(.38+.18*sin(f*6+t*.25))
  const lift=L*.058*sin(f*6+t*.53)
+ if(ctx){
+  ctx.moveTo(leftEdge-.12*width,left)
+  ctx.bezierCurveTo(leftEdge+.28*width,base-wave+lift,leftEdge+.66*width,base+wave+lift,leftEdge+1.12*width,right)
+  return
+ }
  return q=>{
   const r=1-q
   const x=leftEdge+width*(-.12*r**3+.84*r*r*q+1.98*r*q*q+1.12*q**3)
