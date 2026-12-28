@@ -32,9 +32,17 @@
  <div id="report" aria-live="polite"></div>
  <footer><a href="https://github.com/Shijas786/stabilian#testnet-receipts--28-december-2026">View receipts ↗</a><button id="published">Use published borrower</button></footer>
 </dialog>
+<dialog id="funding" aria-labelledby="fund-title">
+ <form method="dialog"><button aria-label="Close">×</button></form>
+ <div class="kicker">Stellar testnet · Provider</div>
+ <h2 id="fund-title">Fund <i>a vault</i></h2>
+ <div id="offer"></div>
+ <div id="notice" aria-live="polite">Checking the policy…</div>
+ <footer><a id="inspect" target="_blank" rel="noopener">View vault ↗</a><button id="approve" hidden></button></footer>
+</dialog>
 <script src="features.js"></script>
 <script src="drawings.js"></script>
-<script src="study.js"></script>
+<script type="module" src="study.js"></script>
 <script type="module" src="position.js"></script>
 </body>
 </html>

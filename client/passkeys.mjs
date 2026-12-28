@@ -1,6 +1,7 @@
 import { Contract, Networks, contract, rpc, scValToNative } from '@stellar/stellar-sdk';
 import { SmartAccountKit, IndexedDBStorage } from 'smart-account-kit';
 import { accountWasmHash, rpcUrl, webauthnVerifierAddress } from './config.mjs';
+import { settlement, unsignedEntry } from './settlement.mjs';
 
 export function passkeys({ origin = location.origin, storage = new IndexedDBStorage(), webAuthn } = {}) {
   const networkPassphrase = Networks.TESTNET;
@@ -22,6 +23,13 @@ export function passkeys({ origin = location.origin, storage = new IndexedDBStor
       return wallet?.contractId ?? null;
     },
     disconnect: () => kit.disconnect(),
+    async approveSettlement(vault, payout, expiration, auction = false) {
+      if (!kit.contractId) throw new Error('Connect a passkey first');
+      const root = settlement(vault, kit.contractId, payout, auction);
+      const entry = unsignedEntry(kit.contractId, root, expiration);
+      const signed = await kit.signAuthEntry(entry, { expiration, contextRuleIds: [0, 0] });
+      return signed.toXdr('base64');
+    },
     async invoke(contractId, method, ...args) {
       const tx = await contract.AssembledTransaction.buildWithOp(
         new Contract(contractId).call(method, ...args),

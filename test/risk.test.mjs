@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { portfolio } from '../lib/risk.mjs';
+import { portfolio, protectionPlan } from '../lib/risk.mjs';
 import { unit, xlm, usdc } from '../scripts/stellar.mjs';
+import { fundingQuote } from '../api/funding.js';
+import { rebalance } from '../client/position.mjs';
+import { scValToNative } from '@stellar/stellar-sdk';
 
 const row = (asset, b, d, price = unit) => ({
   reserve: { asset, scalar: unit, config: { c_factor: 9000000, l_factor: 9500000 },
@@ -32,4 +35,51 @@ test('handles no debt, other collateral and XLM liabilities', () => {
 test('rejects stale, future or nonpositive Blend quotes', () => {
   for (const now of [86501n, 99n]) assert.throws(() => portfolio([loan], 7, now));
   assert.throws(() => risk(row(usdc, 0n, unit, 0n)));
+});
+
+test('finds the minimum repayment at a stressed Blend price without changing actual debt', () => {
+  const plan = payout => protectionPlan([collateral, loan], 7, 100n,
+    { targetBps: 15000n, dropBps: 5000n, payout });
+  const quote = plan(0n);
+  assert.equal(quote.stressedBlendPrice, 2100000n);
+  assert.ok(quote.addXlm > 0n);
+  assert.equal(plan(quote.repayUsdc - 1n).meetsTarget, false);
+  assert.equal(plan(quote.repayUsdc).meetsTarget, true);
+  assert.equal(plan(100n * unit).remainingUsdcDebt, 0n);
+  assert.equal(collateral.quote.price, 4200000n);
+});
+
+test('does not recommend USDC repayment when other debts alone exceed the target', () => {
+  const settings = { targetBps: 15000n, dropBps: 0n, payout: unit };
+  const plan = rows => protectionPlan(rows, 7, 100n, settings);
+  assert.equal(plan([loan]), null);
+  assert.equal(plan([collateral, loan]).addXlm, 0n);
+  assert.equal(plan([collateral, loan, row('other', 0n, 100n * unit)]).repayUsdc, null);
+});
+
+test('offers only direct self-repayment or collateral top-up', () => {
+  const wallet = { invoke: (...args) => args };
+  const [, fn, from, spender, to, requests] = rebalance(wallet, xlm, 'addXlm', '7');
+  assert.equal(fn, 'submit');
+  for (const address of [from, spender, to]) assert.equal(scValToNative(address), xlm);
+  assert.deepEqual(scValToNative(requests), [{ address: xlm, amount: 7n, request_type: 2 }]);
+  assert.deepEqual(scValToNative(rebalance(wallet, xlm, 'repayUsdc', '5').at(-1)),
+    [{ address: usdc, amount: 5n, request_type: 5 }]);
+  assert.throws(() => rebalance(wallet, xlm, 'borrow', '7'));
+});
+
+test('provider exposure rounds up, flags immediate payout and excludes ineligible providers', () => {
+  const policy = { status: ['AwaitingFunding'], terms: { max_payout: 10n, premium: 1n,
+    funding_deadline: 42n, trigger_price: 5n, borrower: 'A' } };
+  const quote = fundingQuote(policy, 40n, 5n, 'B', 30n);
+  assert.equal(quote.maximumLoss, 9n);
+  assert.equal(quote.utilizationBps, 3334n);
+  assert.equal(quote.premiumBps, 1000n);
+  assert.equal(quote.triggered, true);
+  assert.equal(quote.canFund, false);
+  assert.equal(fundingQuote(policy, 40n, 6n, 'B', 30n).canFund, true);
+  for (const args of [[43n, 6n, 'B', 30n], [40n, null, 'B', 30n],
+    [40n, 6n, 'B', 9n], [40n, 6n, 'A', 30n]]) {
+    assert.equal(fundingQuote(policy, ...args).canFund, false);
+  }
 });

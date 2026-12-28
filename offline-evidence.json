@@ -1,0 +1,80 @@
+{
+  "owner": "GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS",
+  "provider": "GAB33OCKZO3AKTG6DG7C7EFXPFVA5QDA6EBHVZOKLDRO5FXR7VZEGRNH",
+  "pool": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
+  "price": "1107323",
+  "repayment": {
+    "vault": "CBFKH3J34KZDYZDTWUC43XGNC742IRPAOSEWRMR3AK6F7OUBGNZZAQP5",
+    "trigger": "1162689",
+    "create": {
+      "hash": "adf9bfee52e8155cb246e60ec343d7288260534541ba63403452b51f92133709",
+      "ledger": 6485433,
+      "value": "CBFKH3J34KZDYZDTWUC43XGNC742IRPAOSEWRMR3AK6F7OUBGNZZAQP5"
+    },
+    "expiresAt": 1798451421,
+    "index": "7",
+    "deposit": {
+      "hash": "27c8491c894902f1f084c2b6de66be5508de9d019fca134d04123a1be74c45fc",
+      "ledger": 6485434,
+      "value": null
+    },
+    "approvedAt": 6485434,
+    "expiration": 6486094,
+    "fund": {
+      "hash": "3e9a91c46574288e1a656f5bc5758722d0039649d3beeb43a9ef1443f280e9a1",
+      "ledger": 6485435,
+      "value": null
+    },
+    "locked": "10000000",
+    "before": "351688042",
+    "providerBefore": "9363000000",
+    "result": {
+      "hash": "e72fdb904d132a27eaa864a6572dd045bd6dc29c0253a4e4a25dbf2a657495c4",
+      "ledger": 6485436,
+      "source": "GBYFVG7D35MKSZCH4SARQMU3YUULJUQEV4VDDV3DEFTLEQHERXSUM2XE",
+      "status": "Triggered",
+      "price": "1106238",
+      "repaid": "10000000"
+    },
+    "after": "342671174",
+    "providerAfter": "9363000000",
+    "remaining": "0"
+  },
+  "refund": {
+    "vault": "CC4GLYB5MLP5YLBH5ZEPAS4NTMSSTOSKIMZWA537QLIYYEV5NTK2E63L",
+    "trigger": "553661",
+    "create": {
+      "hash": "12b975d6febcdb9a18aec2f1f35e9a33653aa58d41587e748e2de860f5d1341a",
+      "ledger": 6485437,
+      "value": "CC4GLYB5MLP5YLBH5ZEPAS4NTMSSTOSKIMZWA537QLIYYEV5NTK2E63L"
+    },
+    "expiresAt": 1798450961,
+    "index": "8",
+    "deposit": {
+      "hash": "06839aaf5d312161d2b412fbfeeca36ca31329de7d0f37163557362bb1172540",
+      "ledger": 6485438,
+      "value": null
+    },
+    "approvedAt": 6485438,
+    "expiration": 6485618,
+    "fund": {
+      "hash": "9cd159782db60395bb00b1672dee32a0958ac8e5698b966c25822eb45619d0a1",
+      "ledger": 6485439,
+      "value": null
+    },
+    "locked": "10000000",
+    "before": "342671174",
+    "providerBefore": "9354000000",
+    "result": {
+      "hash": "5651d5b76e47941120d4a9df3a48404eabf634250340dc2fb509d4be47b669fe",
+      "ledger": 6485465,
+      "source": "GCY3WVMLRUHTOOJV4V2ZYVS3TJCVVEL7A5GYT43QGVRSJ7ABSNBP4KDY",
+      "status": "Expired",
+      "price": null,
+      "repaid": "0"
+    },
+    "after": "342671174",
+    "providerAfter": "9364000000",
+    "remaining": "0"
+  }
+}

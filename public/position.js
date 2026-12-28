@@ -3,6 +3,14 @@ const lookup = document.querySelector('#lookup');
 const input = document.querySelector('#account');
 const report = document.querySelector('#report');
 const borrower = 'GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS';
+if (new URLSearchParams(location.search).has('fund')) {
+  const funding = document.querySelector('#funding');
+  funding.showModal();
+  funding.onclose = () => history.replaceState(null, '', '/');
+  import('./funding.js').catch(() => {
+    document.querySelector('#notice').textContent = 'Unable to load funding. Refresh to try again.';
+  });
+}
 const value = (n, digits = 7) => n == null ? '—' :
   (Number(n) / 10 ** digits).toLocaleString('en-US', { maximumFractionDigits: 7 });
 let pending;
@@ -12,7 +20,6 @@ function clear() {
 }
 input.oninput = clear;
 document.querySelector('.position').onclick = () => {
-  halt();
   dialog.showModal();
   if (!input.value) input.value = borrower;
   if (input.checkValidity()) lookup.requestSubmit();

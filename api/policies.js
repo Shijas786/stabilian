@@ -1,6 +1,7 @@
 import deployment from '../deployment.json' with { type: 'json' };
 import { balance, u64, view } from '../scripts/stellar.mjs';
 import { endpoint, Invalid } from '../lib/http.mjs';
+import { fundingLink } from '../public/funding-link.js';
 
 export const GET = endpoint(async params => {
   const factory = deployment.deployments.factory.address;
@@ -17,7 +18,8 @@ export const GET = endpoint(async params => {
     const [state, [premium, collateral], locked] = await Promise.all([
       view(address, 'get'), view(address, 'payment_refs'), balance(address),
     ]);
-    return { index, address, state, references: { premium, collateral }, locked };
+    return { index, address, state, references: { premium, collateral }, locked,
+      fundingUrl: fundingLink(index, address) };
   }));
   return { factory, count, policies, next: indices.at(-1) > 1n ? indices.at(-1) : null };
 });

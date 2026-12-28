@@ -4,6 +4,8 @@ import { Address, Contract, xdr } from '@stellar/stellar-sdk';
 import { GET as policies } from '../api/policies.js';
 import { GET as position } from '../api/position.js';
 import { POST as relay } from '../api/relay.js';
+import { GET as funding } from '../api/funding.js';
+import { fundingLink, writeFundingTag } from '../public/funding-link.js';
 import deployment from '../deployment.json' with { type: 'json' };
 import { Invalid } from '../lib/http.mjs';
 import { validate } from '../lib/sponsor.mjs';
@@ -15,6 +17,30 @@ const contract = deployment.deployments.guard.address;
 const invoke = (id, method, ...args) =>
   new Contract(id).call(method, ...args).body.invokeHostFunctionOp.hostFunction;
 const encode = obj => obj.toXdr('base64');
+
+test('funding links contain only the canonical app and immutable policy reference', async () => {
+  const link = fundingLink(5n, contract);
+  assert.equal(link, `https://stabilian.vercel.app/?fund=5&vault=${contract}`);
+  assert.throws(() => fundingLink(0, contract));
+  assert.throws(() => fundingLink(5, contract + '&amount=1000'));
+  const records = [];
+  globalThis.NDEFReader = class { async write(message) { records.push(...message.records); } };
+  try {
+    assert.equal(await writeFundingTag('5', contract), link);
+    assert.deepEqual(records, [{ recordType: 'url', data: link }]);
+  } finally {
+    delete globalThis.NDEFReader;
+  }
+  for (const query of [`index=0&vault=${contract}`, `index=1&vault=${user}`]) {
+    assert.equal((await funding(new Request(`https://example.org/?${query}`))).status, 400);
+  }
+});
+
+test('stress inputs reject malformed percentages, payouts and out of range targets', async () => {
+  for (const query of ['targetBps=-1', 'dropBps=10000', 'payout=4.5', 'targetBps=9999']) {
+    assert.equal((await position(new Request(`https://example.org/?address=${user}&${query}`))).status, 400);
+  }
+});
 const authorize = (host, source = false) => encode(new xdr.SorobanAuthorizationEntry({
   credentials: source ? xdr.SorobanCredentials.sorobanCredentialsSourceAccount() :
     xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({

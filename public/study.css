@@ -80,3 +80,5 @@ dialog dd{margin:0;text-align:right;font-family:Mono,monospace;max-width:36vw;ov
 dialog footer{margin-top:18px;border-top:1px solid #14242233;font-size:12px}
 dialog a{display:flex;align-items:center}
 dialog footer :is(a,button):hover{text-decoration:underline}
+#offer dd{font-size:12px;max-width:min(40vw,210px)}
+#approve{font-weight:650}

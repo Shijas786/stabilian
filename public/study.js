@@ -1,3 +1,4 @@
+import { drawingSize } from './resolution.js'
 const $=q=>document.querySelector(q)
 const cv=$('canvas'),ctx=cv.getContext('2d'),system=matchMedia('(prefers-reduced-motion:reduce)')
 let W,H,L,X,Y,frame=0,clock=0,prev=0
@@ -13,12 +14,14 @@ let still=initialStill()
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const part=(p,a,b)=>ease((p-a)/(b-a))
-let waveLeft,waveWidth,waveY
+let waveLeft,waveWidth,waveY,slowFrames=0,reduced=false
 function resize(){
- W=innerWidth;H=innerHeight
+ W=Math.max(1,innerWidth);H=Math.max(1,innerHeight)
  waveLeft=0;waveWidth=W;waveY=H*.63
- const d=Math.min(devicePixelRatio,2)
- cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)
+ const [width,height]=drawingSize(W,H,devicePixelRatio,reduced&&!still)
+ if(cv.width!==width)cv.width=width
+ if(cv.height!==height)cv.height=height
+ ctx.setTransform(width/W,0,0,height/H,0,0)
  L=Math.min(W*.9,H*.53);X=(W-L)/2;Y=H*.63-L*.5
  request()
 }
@@ -140,6 +143,13 @@ const progress=()=>clamp(scrollY/extent())*last
 let scene
 function draw(now){
  frame=0
+ if(!still&&!reduced){
+  slowFrames=now-prev>28&&now-prev<120?slowFrames+1:0
+  if(slowFrames>=24){
+   reduced=true
+   resize()
+  }
+ }
  const dt=Math.min(50,now-prev)*.001
  if(!still)clock+=dt
  prev=now
@@ -169,6 +179,7 @@ function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)
 function motion(value){
  painted=undefined
  still=value
+ if(reduced)resize()
  document.body.classList.toggle('still',still)
  $('.motion').textContent=still?'Play motion':'Pause motion'
  $('.motion').title=$('.motion').textContent
@@ -188,9 +199,10 @@ function goTo(n){
  travel=requestAnimationFrame(run)
 }
 nextButton.onclick=()=>goTo(current===last?0:current+1)
+$('.position').addEventListener('click',halt)
 $('.brand').onclick=e=>{e.preventDefault();goTo(0)}
 addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||$('dialog').open)return
+ if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||$('dialog[open]'))return
  const dir={ArrowRight:1,ArrowLeft:-1,PageUp:-1,PageDown:1}[e.key]
  if(!dir)return
  e.preventDefault()

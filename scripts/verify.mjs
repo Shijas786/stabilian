@@ -1,10 +1,12 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { StrKey } from '@stellar/stellar-sdk';
+import { Address, Networks, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import deployment from '../deployment.json' with { type: 'json' };
 import evidence from '../evidence.json' with { type: 'json' };
 import { balance, server, view } from './stellar.mjs';
+import { checkApproval } from '../lib/keeper.mjs';
+import { registeredVault } from '../lib/vault.mjs';
 
 const { uploads, deployments } = deployment;
 assert.equal(evidence.factory, deployments.factory.address);
@@ -61,19 +63,62 @@ assert.equal(
   BigInt(evidence.expiring.providerAfter) - BigInt(evidence.expiring.providerFunded),
   BigInt(evidence.expiring.terms.payout),
 );
-if (process.argv.includes('--passkey')) {
-  const record = JSON.parse(readFileSync('passkey-evidence.json', 'utf8'));
+for (const [flag, path] of [['--passkey', 'passkey-evidence.json'], ['--offline', 'offline-passkey-evidence.json']]) {
+  if (!process.argv.includes(flag)) continue;
+  const record = JSON.parse(readFileSync(path, 'utf8'));
   assert.equal(record.factory, evidence.factory);
+  const state = flag === '--offline' ? await registeredVault(record.index, record.vault) : await view(record.vault, 'get');
   for (const [step, hash] of Object.entries(record.transactions)) {
     const tx = await server.getTransaction(hash);
     assert.equal(tx.status, 'SUCCESS', step);
     if (!['transfer', 'fund'].includes(step)) assert.ok(tx.feeBump, step);
+    if (flag === '--offline' && step === 'fund') assert.ok(record.approvedAt < tx.ledger);
+    if (flag === '--offline' && step === 'settle') {
+      const envelope = TransactionBuilder.fromXDR(tx.envelopeXdr.toXdr('base64'), Networks.TESTNET);
+      const op = envelope.innerTransaction.operations[0];
+      await checkApproval(op.auth[0].toXdr('base64'), record.vault, state.terms, tx.ledger - 1);
+    }
     console.log(step, `https://stellar.expert/explorer/testnet/tx/${hash}`);
   }
-  const state = await view(record.vault, 'get');
   assert.equal(state.terms.borrower, record.address);
   assert.equal(state.status[0], 'Triggered');
   assert.ok(BigInt(record.before) > BigInt(record.after));
   assert.equal(await balance(record.vault), 0n);
+}
+if (process.argv.includes('--offline')) {
+  const record = JSON.parse(readFileSync('offline-evidence.json', 'utf8'));
+  for (const row of [record.repayment, record.refund]) {
+    const triggered = row === record.repayment;
+    for (const { hash, ledger } of [row.create, row.deposit, row.fund, row.result]) {
+      const tx = await server.getTransaction(hash);
+      assert.equal(tx.status, 'SUCCESS');
+      assert.equal(tx.ledger, ledger);
+    }
+    assert.ok(row.approvedAt < row.fund.ledger && row.fund.ledger < row.result.ledger);
+    const state = await registeredVault(row.index, row.vault);
+    assert.equal(state.status[0], triggered ? 'Triggered' : 'Expired');
+    assert.equal(state.terms.borrower, record.owner);
+    assert.equal(state.provider, record.provider);
+    assert.equal(state.repaid, triggered ? BigInt(row.locked) : 0n);
+    assert.equal(await balance(row.vault), 0n);
+    const tx = await server.getTransaction(row.result.hash);
+    const envelope = TransactionBuilder.fromXDR(tx.envelopeXdr.toXdr('base64'), Networks.TESTNET);
+    const inner = envelope.innerTransaction ?? envelope;
+    assert.equal(inner.source, row.result.source);
+    assert.notEqual(inner.source, record.owner);
+    const { func, auth } = inner.operations[0];
+    assert.equal(Address.fromScAddress(func.invokeContract.contractAddress).toString(), row.vault);
+    assert.equal(func.invokeContract.functionName.toString(), triggered ? 'settle' : 'expire');
+    if (triggered) {
+      assert.equal(await checkApproval(auth[0].toXdr('base64'), row.vault,
+        state.terms, row.result.ledger - 1), row.expiration);
+      assert.ok(BigInt(row.after) < BigInt(row.before));
+    } else {
+      assert.equal(auth.length, 0);
+      assert.equal(row.after, row.before);
+      assert.equal(BigInt(row.providerAfter) - BigInt(row.providerBefore), BigInt(row.locked));
+    }
+    console.log(state.status[0], row.result.hash);
+  }
 }
 console.log('Verified contract code, transaction inclusion, payment references and final vault states.');
