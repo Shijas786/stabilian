@@ -1,0 +1,161 @@
+import { Address, Contract, rpc } from '@stellar/stellar-sdk';
+import { rpcUrl } from './config.mjs';
+import { $, api, button, close, details, el, explorer, link, run, show } from './dialog.mjs';
+import { date, number, phase, price, short, totals } from './portfolio.mjs';
+import { fundingLink, writeFundingTag } from '../public/funding-link.js';
+
+async function quote(row, signer) {
+  const query = new URLSearchParams({ index: row.index, vault: row.address });
+  if (signer) query.set('provider', signer);
+  const result = await api(`funding?${query}`);
+  if (result.network !== 'testnet' || result.index !== row.index || result.vault !== row.address ||
+      result.provider !== (signer ?? null) || result.status !== row.state.status[0] ||
+      JSON.stringify(result.terms) !== JSON.stringify(row.state.terms)) {
+    throw Error('The vault changed. Close and refresh before continuing.');
+  }
+  return result;
+}
+
+function share(row) {
+  const url = fundingLink(row.index, row.address);
+  const copy = button('Copy funding link', () => run('Copying…', async () => {
+    await navigator.clipboard.writeText(url);
+    $('notice').textContent = 'Funding link copied.';
+  }));
+  const nodes = [copy, link('Open funding link ↗', url)];
+  if (globalThis.NDEFReader) nodes.push(button('Write NFC tag', () => run('Hold the tag nearby…', async () => {
+    await writeFundingTag(row.index, row.address);
+    $('notice').textContent = 'Funding link written.';
+  })));
+  return nodes;
+}
+
+async function expire(vault) {
+  const func = new Contract(vault).call('expire').body.invokeHostFunctionOp.hostFunction.toXdr('base64');
+  const { data: { hash } } = await api('relay', { func, auth: [] });
+  const tx = await new rpc.Server(rpcUrl).pollTransaction(hash, { attempts: 40 });
+  if (tx.status !== 'SUCCESS') throw Error('Could not confirm expiry. Check the vault before retrying.');
+  return { hash };
+}
+
+function offline(row, context, auction) {
+  const { wallet, signer } = context;
+  const { index, address: vault, state: { terms } } = row;
+  const payout = BigInt(terms.max_payout);
+  show('Approve offline repayment', details([
+    ['Vault', vault], ['Borrower', signer], ['To Blend · USDC', number(payout)],
+    ['Trigger ≤ USD', price(terms.trigger_price)], ['Expires', date(terms.expires_at)],
+    ['Auction approval', auction ? 'Separate signature' : 'No'],
+  ]), el('p', 'One settlement, only for this vault and amount. No permission to borrow or withdraw. The worker can submit while you are offline. Monitoring is best effort; a change in debt can invalidate repayment.'),
+  el('p', auction ? 'A second approval allows closing a liquidation auction only in the same repayment.' :
+    'This approval cannot close an active liquidation auction.'),
+  button(auction ? 'Sign both approvals' : 'Sign approval', () => run('Confirm the repayment with your passkey…', async () => {
+    const current = await quote(row, signer);
+    const remaining = +terms.expires_at + +terms.expiry_grace_period - +current.timestamp;
+    if (remaining <= 0 || remaining > 86400) throw Error('Monitoring requires at most 24 hours left including grace.');
+    const expiration = current.ledger + Math.min(86400, remaining + 120);
+    const approval = await wallet.approveSettlement(vault, payout, expiration);
+    const auctionApproval = auction ? await wallet.approveSettlement(vault, payout, expiration, true) : undefined;
+    const receipt = await api('watch', { index, vault, approval, auctionApproval });
+    if (receipt.vault !== vault) throw Error('Watch not confirmed.');
+    try { localStorage.setItem(`stabilian.watch.${vault}`, String(receipt.expiration)); } catch {}
+    show('Monitoring requested', el('p', `Approval submitted for policy #${index}. Valid through ledger ${receipt.expiration}, subject to the vault deadline. This is not a repayment receipt.`), button('Done', close));
+    context.refresh();
+  }), 'primary'));
+}
+
+function inspect(row, context) {
+  const { address: vault, index, state: { terms, provider, repaid } } = row;
+  const { signer, review } = context;
+  const owner = signer === terms.borrower;
+  const unlock = +terms.expires_at + +terms.expiry_grace_period;
+  const title = `Policy #${index}`;
+  show(title);
+  run('Checking vault and current eligibility…', async () => {
+    const q = await quote(row, signer);
+    const status = phase(row, +q.timestamp);
+    const values = [
+      ['Status', status], ['Borrower', terms.borrower], ['Provider', provider ?? 'Unmatched'],
+      ['Payout limit · USDC', number(terms.max_payout)], ['Premium · USDC', number(terms.premium)],
+      ['Max loss · USDC', number(q.maximumLoss)], ['Trigger ≤ USD', price(terms.trigger_price)],
+      ['Guard price', price(q.market)], ['Latest feed update', q.quoteTime ? date(q.quoteTime) : 'Unavailable'],
+      ['Fund by', date(terms.funding_deadline)],
+      ['Expiry', date(terms.expires_at)], ['Unlock after', date(unlock)],
+      ['Repaid · USDC', number(repaid)],
+    ];
+    const active = q.status === 'Active';
+    const proof = el('div', '', 'reserve');
+    proof.append(el('strong', `Vault balance · ${number(q.locked)} USDC`));
+    proof.append(el('small', active ? (BigInt(q.locked) >= BigInt(terms.max_payout) ?
+      'Balance covers the full payout limit.' : 'Warning: balance is below the payout limit.') :
+      'Only a funded, active policy can pay out.'));
+    const progress = el('ol', '', 'progress');
+    for (const [name, when] of [['Created', row.state.created_at], ['Funded', row.state.funded_at],
+      [q.status === 'Expired' ? 'Refunded' : q.status, row.state.settled_at]]) {
+      if (when) progress.append(el('li', `${name} · ${date(when)}`));
+    }
+    const actions = [];
+    if (!signer && ['Open', 'Active', 'Refundable', 'Deposit due', 'Unlockable', 'In grace'].includes(status)) {
+      actions.push(button('Connect passkey', context.account, 'primary'));
+    }
+    if (status === 'Open') {
+      if (signer && !owner) {
+        values.push(['Available USDC', number(q.available)], ['Balance committed', q.utilizationBps == null ? '—' : `${+q.utilizationBps / 100}%`]);
+        if (q.canFund) actions.push(button('Review funding', () => review('Fund this vault', [['Vault', vault], ...values],
+          'You lock the full payout and receive the premium now. A trigger can spend your entire deposit on the borrower’s debt.',
+          async wallet => {
+            if (!(await quote(row, signer)).canFund) throw Error('Funding eligibility changed. Refresh and try again.');
+            return wallet.invoke(vault, 'fund', new Address(signer).toScVal());
+          }), 'primary'));
+        else actions.push(el('p', q.triggered ? 'Trigger already met. Funding paused.' : 'Funding unavailable. Check balance, borrower eligibility and price availability.'));
+      }
+      actions.push(...share(row));
+    }
+    const action = (label, method, message) => button(label, () => review(label, [['Vault', vault], ...values],
+      message, async wallet => {
+        await quote(row, signer);
+        return method === 'expire' ? expire(vault) : wallet.invoke(vault, method);
+      }), 'primary');
+    if (owner && status === 'Deposit due') actions.push(action('Deposit premium', 'deposit_premium',
+      'Deposit the premium into this vault. You may reclaim it after the funding deadline if nobody funds the policy.'));
+    if (owner && status === 'Refundable') actions.push(action('Reclaim premium', 'cancel_unfunded',
+      'The funding period ended. Return this premium to your account.'));
+    if (owner && ['Active', 'In grace'].includes(status)) {
+      if (q.triggered && +q.quoteTime <= +terms.expires_at) actions.push(action('Repay from vault', 'settle',
+        'Send up to the payout limit directly to Blend. Only a valid price at or before expiry qualifies.'));
+      else actions.push(el('p', 'Manual repayment needs a valid guard price at or below the trigger.'));
+      let submitted;
+      try { submitted = localStorage.getItem(`stabilian.watch.${vault}`); } catch {}
+      if (submitted) actions.push(el('p', `Offline approval submitted on this device through ledger ${submitted}.`));
+      if (status === 'Active' && unlock - +q.timestamp <= 86400) {
+        actions.push(button('Enable offline repayment', () => offline(row, context, false)),
+          button('Include auction closure', () => offline(row, context, true)));
+      }
+    }
+    if (signer && status === 'Unlockable') actions.push(action('Return collateral', 'expire',
+      'Grace has ended. Anyone may return the remaining collateral to the registered provider. No signature is needed.'));
+    show(title, link(`View vault ${short(vault)} ↗`, `${explorer}/contract/${vault}`), proof, progress, details(values), ...actions);
+  });
+}
+
+export function renderVaults(context) {
+  const { rows, provider, address, partial } = context;
+  const filter = $('filter').value;
+  const time = +context.position.timestamp;
+  const selected = filter === 'owner' ? totals(rows, address, provider, time).mine :
+    filter === 'open' ? rows.filter(r => phase(r, time) === 'Open' && r.state.terms.borrower !== address) : rows;
+  $('summary').textContent = `${selected.length} ${selected.length === 1 ? 'policy' : 'policies'} · ${partial ? 'Totals only include loaded vaults. Load earlier vaults or refresh.' : 'Select a vault for terms and available actions.'}`;
+  $('list').replaceChildren(...selected.map(row => {
+    const item = el('div', '', 'record');
+    const { terms } = row.state;
+    for (const [name, value] of [[`#${row.index} · ${short(row.address)}`, phase(row, time)],
+      ['Limit · USDC', number(terms.max_payout)], ['Premium · USDC', number(terms.premium)],
+      ['Trigger', price(terms.trigger_price)]]) {
+      const cell = el('div');
+      cell.append(el('small', name), el('b', value));
+      item.append(cell);
+    }
+    item.append(button('Details ↗', () => inspect(row, context)));
+    return item;
+  }));
+}

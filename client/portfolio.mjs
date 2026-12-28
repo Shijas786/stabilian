@@ -1,0 +1,59 @@
+export const units = 10000000n;
+export const now = () => Math.floor(Date.now() / 1000);
+export const short = value => `${value.slice(0, 5)}…${value.slice(-5)}`;
+export const date = value => new Date(Number(value) * 1000).toLocaleString();
+export function number(value, places = 7, precision = 7) {
+  if (value == null) return '—';
+  const digits = String(value).padStart(places + 1, '0');
+  const integer = digits.slice(0, digits.length - places);
+  const decimal = digits.slice(integer.length);
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: precision }).format(`${integer}.${decimal}`);
+}
+export const price = (value, places = 7) => value == null ? '—' : `$${number(value, places)}`;
+
+export function amount(value, allowZero = false) {
+  if (!/^\d{1,11}(\.\d{1,7})?$/.test(value)) throw Error('Use a decimal with up to seven decimal places.');
+  const [integer, fraction = ''] = value.split('.');
+  const raw = BigInt(integer) * units + BigInt(fraction.padEnd(7, '0'));
+  if (!allowZero && !raw) throw Error('Enter a positive amount.');
+  return raw;
+}
+
+export function phase({ state }, time = now()) {
+  const { status: [status], terms } = state;
+  if (status === 'AwaitingFunding') return time > +terms.funding_deadline ? 'Refundable' : 'Open';
+  if (status === 'AwaitingPremium') return time > +terms.funding_deadline ? 'Lapsed' : 'Deposit due';
+  if (status === 'Active') {
+    if (time > +terms.expires_at + +terms.expiry_grace_period) return 'Unlockable';
+    if (time > +terms.expires_at) return 'In grace';
+  }
+  return status;
+}
+
+export function totals(policies, owner, provider, time = now()) {
+  const mine = policies.filter(({ state }) =>
+    (provider ? state.provider : state.terms.borrower) === owner);
+  const sum = (rows, f) => rows.reduce((total, row) => total + BigInt(f(row.state)), 0n);
+  const active = mine.filter(row => phase(row, time) === 'Active' &&
+    BigInt(row.locked) >= BigInt(row.state.terms.max_payout));
+  return {
+    mine, active,
+    covered: sum(active, state => state.terms.max_payout),
+    locked: sum(mine.filter(row => row.state.status[0] === 'Active'), state => state.terms.max_payout),
+    premium: sum(mine.filter(row => row.state.provider), state => state.terms.premium),
+    repaid: sum(mine, state => state.repaid),
+  };
+}
+
+export function policyTerms(input, position, available) {
+  const premium = amount(input.premium);
+  const payout = amount(input.payout);
+  const trigger = amount(input.trigger);
+  if (!position.market || trigger >= BigInt(position.market.price)) throw Error('Set a trigger below the current protection feed.');
+  if (premium >= payout || premium > BigInt(available)) throw Error('Premium must fit your balance and be less than the payout.');
+  if (payout > BigInt(position.usdcDebt) || !BigInt(position.xlmCollateral)) throw Error('Payout requires enough Blend USDC debt and XLM collateral.');
+  const minutes = Number(input.minutes);
+  if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1430) throw Error('Choose 10 to 1,430 minutes.');
+  const start = Number(position.timestamp);
+  return { premium, payout, trigger, deadline: start + Math.min(1800, minutes * 30), expiry: start + minutes * 60, grace: 120 };
+}
