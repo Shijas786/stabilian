@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { authorizeEntry, Keypair, Networks } from '@stellar/stellar-sdk';
 import { settlement, unsignedEntry } from '../client/settlement.mjs';
-import { action, checkApproval } from '../lib/keeper.mjs';
+import { action, checkApproval, watchKey } from '../lib/keeper.mjs';
 import { Invalid } from '../lib/http.mjs';
 import { pool, usdc } from '../scripts/stellar.mjs';
 import { POST } from '../api/watch.js';
@@ -38,6 +38,13 @@ test('keeper respects the oracle, ledger expiration, grace window and terminal s
   assert.equal(run(null, 111, 21), 'expire');
   policy.status = ['Triggered'];
   assert.equal(run(null, 111), 'closed');
+});
+
+test('adding auction coverage creates one distinct watch for the same vault', () => {
+  const standard = { vault: pool, approval: 'repay' };
+  const upgraded = { ...standard, auctionApproval: 'clear' };
+  assert.notEqual(watchKey(standard), watchKey(upgraded));
+  assert.equal(watchKey(upgraded), watchKey({ ...upgraded, auctionApproval: 'retry' }));
 });
 
 test('invalid watch requests cannot enqueue jobs', async () => {
