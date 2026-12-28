@@ -38,7 +38,7 @@ export const GET = endpoint(async params => {
   const plan = position && preview(position, terms.trigger_price, terms.max_payout, terms.expires_at);
   const result = await fundingQuote(policy, BigInt(ledger.closeTime), quote?.[0] ?? null, provider, available,
     async () => {
-      if (!plan) throw Error('No risk quote');
+      if (health && !plan) throw Error('No health minimum');
       return health ? view(vault, 'fund_health', addr(provider), i128(-terms.trigger_price), i128(plan.minimum)) :
         view(vault, 'fund', addr(provider));
     });
