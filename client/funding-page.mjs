@@ -1,4 +1,4 @@
-import { fundingArgs, healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from './offer.mjs';
 import { number } from './portfolio.mjs';
 import { passkeys } from './passkeys.mjs';
 import { fundingLink } from '../public/funding-link.js';
@@ -58,7 +58,7 @@ async function review() {
     button.hidden = false;
     button.textContent = provider ? 'Sign funding ↗' : 'Connect passkey ↗';
     notice.textContent = `All locked USDC can go to Blend. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`;
-    return { key: JSON.stringify([terms, quote.plan?.meetsTarget, quote.plan?.suggested]),
+    return { key: fundingKey(quote),
       trigger: terms.trigger_price, minimum: quote.plan?.minimum };
   }
 }
@@ -78,7 +78,7 @@ button.onclick = async () => {
         if (current) notice.textContent = 'Risk changed. Review the updated terms before signing.';
         return;
       }
-      const receipt = await wallet.invoke(vault, ...fundingArgs(provider, reviewed.trigger, reviewed.minimum));
+      const receipt = await wallet.invoke(vault, ...fundingArgs(provider, current.trigger, current.minimum));
       button.hidden = true;
       notice.textContent = 'Vault funded.';
       inspect.href = `${explorer}/tx/${receipt.hash}`;

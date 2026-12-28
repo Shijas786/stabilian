@@ -4,6 +4,10 @@ import { number, price } from './portfolio.mjs';
 export const triggerLabel = t => BigInt(t) < 0n ? `Blend ≤ ${number(-BigInt(t))}` : `XLM ≤ ${price(t)}`;
 export const healthNotice = 'Health is checked live through expiry, not during grace. More debt shares, fewer collateral shares or another asset can block settlement.';
 
+export function fundingKey({ terms, plan }) {
+  return JSON.stringify([terms, plan?.minimum, plan?.meetsTarget, plan?.suggested]);
+}
+
 export function fundingArgs(provider, trigger, minimum) {
   const address = new Address(provider).toScVal();
   const arg = value => nativeToScVal(BigInt(value), { type: 'i128' });

@@ -6,7 +6,7 @@ import { fundingQuote } from '../api/funding.js';
 import { rebalance } from '../client/position.mjs';
 import { scValToNative } from '@stellar/stellar-sdk';
 import { preview } from '../lib/underwriting.mjs';
-import { fundingArgs, riskRows } from '../client/offer.mjs';
+import { fundingArgs, fundingKey, riskRows } from '../client/offer.mjs';
 import { policyTerms } from '../client/portfolio.mjs';
 
 const row = (asset, b, d, price = unit) => ({
@@ -34,6 +34,15 @@ test('health agreement and premium guide use the same stressed position on both 
   assert.ok(preview(p, -17500000n, unit, 180000).suggested > plan.suggested);
   assert.equal(preview(p, terms.trigger, 10n * unit, terms.expiry).shortfall, 0n);
   assert.equal(preview(p, unit, unit, terms.expiry), null);
+});
+
+test('both funding reviews invalidate a changed health minimum even at the same premium', () => {
+  const terms = { trigger_price: '-11000000' };
+  const plan = { minimum: '11800000', meetsTarget: true, suggested: '50000' };
+  const key = fundingKey({ terms, plan });
+  assert.equal(fundingKey({ terms, plan: { ...plan } }), key);
+  assert.notEqual(fundingKey({ terms, plan: { ...plan, minimum: '11800001' } }), key);
+  assert.notEqual(fundingKey({ terms, plan: null }), key);
 });
 
 test('a price trigger below projection precision can still be funded after preflight', async () => {
