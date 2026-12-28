@@ -17,6 +17,9 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--mark);outline-offse
 button{border:none;background:none;padding:0;cursor:pointer}
 .brand{color:#102e27;font-family:Stabilian,Geist,sans-serif;font-weight:655;font-size:20px;gap:7px;letter-spacing:-.046em}
 .controls{gap:30px;font-size:14px}.position{border-bottom:1px solid #726d61;gap:16px;letter-spacing:-.015em}.position span{font-size:20px;font-weight:350}
+#motion:not([hidden]){display:flex;align-items:center;justify-content:center;gap:7px;min-width:44px;padding:0 12px;border:1px solid var(--rule);border-radius:24px;background:#ffffff47}
+#motion:hover{background:#ffffff80}
+@media(max-width:600px){#motion span{display:none}}
 .titles{position:absolute;top:14%;width:100%;text-align:center;pointer-events:none}
 .titles>div{position:absolute;inset:0 0 auto;padding:0 20px}
 .titles h1,.titles h2{transform-origin:top center}
