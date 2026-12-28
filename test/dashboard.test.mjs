@@ -40,6 +40,17 @@ test('guide follows the connected borrower and requires a fresh worker report fo
   assert.equal(nextStep(ctx, reports)[0], 3);
 });
 
+test('the guide offers repayment review through the last second of price grace only', () => {
+  const row = vault('Active');
+  const ctx = { signer: 'owner', funds: {}, position: { ...position, timestamp: 110 }, rows: [row] };
+  row.state.terms.trigger_price = '-11000000';
+  assert.equal(nextStep(ctx)[3], 'requestPolicy');
+  row.state.terms.trigger_price = '1000000';
+  assert.deepEqual(nextStep(ctx).slice(3), ['inspect', row]);
+  ctx.position.timestamp++;
+  assert.equal(nextStep(ctx)[3], 'requestPolicy');
+});
+
 test('amounts round trip without losing the smallest unit', () => {
   for (const value of ['0.0000001', '12345678901.0000001', '0.1']) {
     assert.equal(number(amount(value)).replaceAll(',', ''), value);

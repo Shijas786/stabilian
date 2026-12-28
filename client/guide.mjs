@@ -25,6 +25,8 @@ export function nextStep({ signer, funds, position, rows, partial }, reports) {
       return [6, `Review worker status for policy #${active.index}. Check Blend manually now.`, 'Worker & alerts', 'monitor'];
     return [6, `Policy #${active.index} is funded. Approve a single repayment while offline.`, 'Review approval', 'inspect', active];
   }
+  const grace = mine.find(r => phase(r, +position.timestamp) === 'In grace' && +r.state.terms.trigger_price > 0);
+  if (grace) return [6, `Policy #${grace.index} is in grace. Check whether a price from before expiry still allows repayment.`, 'Review repayment', 'inspect', grace];
   const open = find('Open');
   if (open) return [5, `Share policy #${open.index} with a separate provider. Refresh after they fund it.`, 'Share funding link', 'inspect', open];
   const newPolicy = find('Deposit due');
