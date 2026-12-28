@@ -19,9 +19,23 @@ Rounded results from [the run](crash-evidence.json). A liquidator took on debt a
 
 **Sizing and pricing.** Funding review estimates the USDC shortfall for 1.5 health using the current shares and a proportional XLM drop to the trigger, rounded up to a basis point. Feeds can diverge. The suggested premium is a rule of thumb, not actuarial pricing: 10% of the limit for a drop under 5%, 5% for a drop under 15%, otherwise 2%, plus 0.25 percentage points per additional started day.
 
+## How to run
+
+No keys, secrets or environment variables are needed to verify the project:
+
+```bash
+git clone https://github.com/Shijas786/stabilian.git
+cd stabilian
+npm ci
+npm test        # 56 tests, a few seconds
+npm run verify  # reads the live testnet contracts and receipts
+```
+
+`npm run verify` downloads the deployed contract Wasm straight from Stellar testnet RPC, checks their hashes against `deployment.json`, validates the recorded repayment and refund receipts against the chain state, and prints every contract it checks. The same contracts are verified on the [Stellar Registry](https://registry.stellar.org) with reproducible-build attestations; see [Build and reproduce](#build-and-reproduce) for a byte-for-byte local comparison. The live demo needs no setup at all: open [stabilian.vercel.app](https://stabilian.vercel.app).
+
 ## Try both sides
 
-1. Open the [borrower dashboard](https://stabilian.vercel.app/position.html). The published position is read-only. Create a passkey and claim 50 testnet XLM and 5 Blend USDC from the [limited faucet](faucet.json), once per address while supplies last.
+1. Open the [borrower dashboard](https://stabilian.vercel.app/position.html) and connect or create a passkey. Claim 50 testnet XLM and 5 Blend USDC from the [limited faucet](faucet.json), once per address while supplies last.
 2. Open a Blend loan, request protection, then open the new vault to deposit the premium. Share its funding link. A request alone does not protect the loan.
 3. With a different passkey on the [provider dashboard](https://stabilian.vercel.app/position.html#provider), claim assets and select **Open requests**. Review the payout, loss and deadline before funding.
 4. Check the balance inside the vault. The borrower can sign a qualifying repayment manually or approve the exact payout for offline execution. Without monitoring, return unused collateral manually after grace. If nobody funds the request, reclaim the premium after the funding deadline.

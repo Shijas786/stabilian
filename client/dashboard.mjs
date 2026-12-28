@@ -287,6 +287,10 @@ function actions({ provider, funds, position }) {
     const mismatch = marketMismatch(position);
     if (mismatch) {
       const target = collateralMarket(position);
+      if (target) {
+        const index = markets.findIndex(item => item.id === target.id);
+        document.querySelectorAll('#market-picker button')[index]?.classList.add('market-suggested');
+      }
       buttons.push(target ? button(`Switch to ${target.name}`, () => selectMarket(target.id), 'primary') :
         button('Open loan', loan, 'primary'));
     } else {
