@@ -55,6 +55,10 @@ nav a{min-width:8em;min-height:33px;border:0}
 }
 .market-picker button{min-height:32px;padding:.45em .78em;border:0;font-size:11px;white-space:nowrap}
 .market-picker button[aria-pressed="true"]{color:white;background:linear-gradient(160deg,#29443e,#101d1d)}
+.market-unproven{display:inline-block;margin-left:.3em;padding:.14em .42em;border:1px solid #bdc9c2;
+  border-radius:99px;background:#eef2ed;color:#48574f;font-size:8px;font-weight:600;line-height:1.2}
+.market-picker button[aria-pressed="true"] .market-unproven{background:#dfe8e1;border-color:#c3d0c7;color:#344940}
+.market-unproven.compact{display:none}
 .action-link{border:1px solid var(--line);border-radius:99px;display:inline-flex;align-items:center;
   justify-content:center;min-height:38px;padding:.5em 1.15em;font-size:13px;font-weight:570;text-decoration:none}
 .primary,nav a[aria-current]{
@@ -227,6 +231,8 @@ main:not(.loading) .columns{animation-delay:.08s}
 @media(max-width:600px){
   .market-picker{gap:1px;padding:2px;overflow:visible}
   .market-picker button{min-height:29px;padding:.34em .36em;font-size:9px}
+  .market-unproven.full{display:none}
+  .market-unproven.compact{display:inline-block}
 }
 @media(max-width:620px){
   .columns{grid-template-columns:minmax(0,1fr)}

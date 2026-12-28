@@ -15,9 +15,9 @@ if (marketFlag >= 0 && !process.argv[marketFlag + 1]) throw new Error('Expected 
 const selectedMarket = marketFlag < 0 ? defaultMarket : marketById(process.argv[marketFlag + 1]);
 if (!selectedMarket) throw new Error('Unknown market id after --market');
 const { borrower: borrowerRole, provider } = roles();
-const { account: borrower, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
-  await freshFundedAccount(borrowerRole, selectedMarket.collateral, 4_000_000n) :
-  { account: borrowerRole, transfer: null };
+const { account: borrower, trustline, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
+  await freshFundedAccount(borrowerRole, selectedMarket, 4_000_000n) :
+  { account: borrowerRole, trustline: null, transfer: null };
 const owner = borrower.publicKey();
 const pool = selectedMarket.pool;
 const { guard, factory } = selectedMarket;
@@ -26,7 +26,7 @@ const shares = async () => (await view(pool, 'get_positions', addr(owner))).liab
 const record = {
   marketId: selectedMarket.id, owner, provider: provider.publicKey(), pool, guard, factory,
 };
-if (transfer) record.borrowerFunding = { address: owner, transfer };
+if (transfer) record.borrowerFunding = { address: owner, trustline, transfer };
 const health = process.argv.includes('--health');
 const suffix = selectedMarket.id === defaultMarket.id ? '' : `-${selectedMarket.id}`;
 const save = () => write(health ? `health-evidence${suffix}.json` : `offline-evidence${suffix}.json`, record);

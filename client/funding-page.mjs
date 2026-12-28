@@ -2,6 +2,7 @@ import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from '.
 import { number } from './portfolio.mjs';
 import { passkeys } from './passkeys.mjs';
 import { fundingLink } from '../public/funding-link.js';
+import { marketById } from '../lib/markets.mjs';
 
 const params = new URLSearchParams(location.search);
 const index = params.get('fund');
@@ -28,6 +29,7 @@ async function review() {
   const terms = quote.terms;
   const debtSymbol = quote.marketConfig?.debtSymbol ?? 'USDC';
   const oracleAsset = quote.marketConfig?.oracleAsset ?? 'XLM';
+  const market = marketById(quote.marketId ?? marketId);
   const health = BigInt(terms.trigger_price) < 0n;
   const rows = [
     ['Policy', `#${index} · ${quote.status}`],
@@ -42,6 +44,8 @@ async function review() {
     ['Expiry', date(terms.expires_at)],
     ['Unlock after', date(BigInt(terms.expires_at) + BigInt(terms.expiry_grace_period))],
   ];
+  if (market?.proven === false)
+    rows.push(['Market status', 'No repayment has been recorded on this market yet.']);
   if (provider) rows.push(['Provider', provider], ['Available USDC', amount(quote.available)]);
   const list = document.createElement('dl');
   for (const [label, value] of rows) {

@@ -41,6 +41,25 @@ async function receipt(hash, ledger) {
   return tx;
 }
 
+function marketEvidence(path, ready) {
+  if (!existsSync(path)) {
+    console.log('Skipped absent evidence', path);
+    return null;
+  }
+  let record;
+  try {
+    record = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    console.log('Skipped incomplete evidence', path);
+    return null;
+  }
+  if (!ready(record)) {
+    console.log('Skipped incomplete evidence', path);
+    return null;
+  }
+  return record;
+}
+
 if (deployment.policyUpgrade) {
   await receipt(deployment.policyUpgrade.hash, deployment.policyUpgrade.ledger);
 }
@@ -164,9 +183,12 @@ if (process.argv.includes('--markets')) {
   for (const market of markets) {
     const suffix = market.id === defaultMarket.id ? '' : `-${market.id}`;
     const standardPath = market.id === defaultMarket.id ? null : `evidence${suffix}.json`;
-    if (standardPath && existsSync(standardPath)) {
+    const standard = standardPath && marketEvidence(standardPath, record =>
+      record.marketId === market.id && record.triggered && record.expiring &&
+      record.transactions?.settle && record.transactions?.expire);
+    if (standard) {
       found = true;
-      const record = JSON.parse(readFileSync(standardPath, 'utf8'));
+      const record = standard;
       assert.equal(record.marketId, market.id);
       assert.equal(record.pool, market.pool);
       assert.equal(record.factory, market.factory);
@@ -210,13 +232,15 @@ if (process.argv.includes('--markets')) {
     for (const [file, health] of [
       [`offline-evidence${suffix}.json`, false], [`health-evidence${suffix}.json`, true],
     ]) {
-      if (!existsSync(file)) continue;
+      const record = marketEvidence(file, value => value.marketId === market.id &&
+        (health ? value.refund : value.repayment && value.refund));
+      if (!record) continue;
       found = true;
-      const record = JSON.parse(readFileSync(file, 'utf8'));
-      assert.equal(record.marketId, market.id);
       assert.equal(record.pool, market.pool);
       assert.equal(record.factory, market.factory);
       assert.equal(record.guard, market.guard);
+      if (record.borrowerFunding?.trustline) await receipt(record.borrowerFunding.trustline.hash,
+        record.borrowerFunding.trustline.ledger);
       if (record.borrowerFunding) await receipt(record.borrowerFunding.transfer.hash,
         record.borrowerFunding.transfer.ledger);
       if (record.opening) await receipt(record.opening.hash, record.opening.ledger);

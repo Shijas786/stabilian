@@ -64,6 +64,11 @@ function marketPicker() {
   $('market-picker').replaceChildren(...markets.map(market => {
     const control = button(market.shortName, () => selectMarket(market.id));
     control.title = market.name;
+    if (!market.proven) {
+      control.replaceChildren(el('span', market.shortName),
+        el('span', 'Not yet proven', 'market-unproven full'),
+        el('span', 'Unproven', 'market-unproven compact'));
+    }
     control.setAttribute('aria-pressed', String(market.id === activeMarket.id));
     return control;
   }));
@@ -172,7 +177,7 @@ function policyForm(health) {
   if (!health && !position.market) return show('Price unavailable', el('p', 'Refresh when both feeds are available.'));
   const trigger = health ? '1.1' : String(Number(BigInt(position.market.price) * 90n / 100n) / 1e7);
   const source = health ? `Blend health ${number(position.healthFactor, position.decimals)}` : `Feed $${number(position.market.price)} per ${priceAsset}`;
-  fields('Request protection', `${source}. Borrowed ${number(position.debtBalance)} ${activeMarket.debtSymbol}. Providers can fund during the first half of the term, up to 24 hours. Up to six days including grace.`,
+  const form = fields('Request protection', `${source}. Borrowed ${number(position.debtBalance)} ${activeMarket.debtSymbol}. Providers can fund during the first half of the term, up to 24 hours. Up to six days including grace.`,
     [['payout', `Maximum payout · ${activeMarket.debtSymbol}`, '2'], ['premium', `Premium · ${activeMarket.debtSymbol}`, '0.1'],
       ['trigger', health ? 'Trigger · Blend health' : `Trigger · USD per ${priceAsset}`, trigger], ['hours', 'Duration · hours', '24']],
     input => {
@@ -187,6 +192,8 @@ function policyForm(health) {
       `${health ? healthNotice : 'Blend and guard prices may diverge.'} If Blend has already started a liquidation auction, the payout is all or nothing: it is sent only when it is large enough to restore health above 1, otherwise nothing is repaid. Deposit the premium next. Protection requires a separate provider and does not guarantee liquidation prevention.`,
       (w, owner) => createPolicy(w, owner, terms, activeMarket), 'Vault created. Open the newest policy below to deposit your premium.');
     });
+  if (activeMarket.proven === false)
+    form.before(el('p', 'No repayment has been recorded on this market yet.', 'market-warning'));
 }
 
 function adjust(action, suggested) {

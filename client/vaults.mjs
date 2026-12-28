@@ -119,7 +119,7 @@ export function inspect(row, context) {
       if (signer && !owner) {
         values.push([`Available ${row.market?.debtSymbol ?? 'USDC'}`, number(q.available)], ['Balance committed', q.utilizationBps == null ? '—' : `${+q.utilizationBps / 100}%`]);
         if (q.canFund) actions.push(button('Review funding', () => review('Fund this vault', [['Vault', vault], ...values],
-          `You can lose the full deposit minus premium. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`,
+          `${row.market?.proven === false ? 'No repayment has been recorded on this market yet. ' : ''}You can lose the full deposit minus premium. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`,
           async wallet => {
             const fresh = await quote(row, signer);
             if (!fresh.canFund || fundingKey(fresh) !== fundingKey(q)) throw Error('Risk changed. Refresh and review again.');

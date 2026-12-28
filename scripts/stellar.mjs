@@ -1,9 +1,11 @@
 import {
   Account,
+  Asset,
   Address,
   Contract,
   Keypair,
   Networks,
+  Operation,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -96,12 +98,29 @@ export async function send(signer, op) {
 
 export const invoke = (signer, id, method, ...args) => send(signer, new Contract(id).call(method, ...args));
 
-export async function freshFundedAccount(funder, asset, amount) {
+export async function freshFundedAccount(funder, market, amount) {
   const account = Keypair.random();
   await server.requestAirdrop(account.publicKey());
-  const transfer = await invoke(funder, asset, 'transfer', addr(funder.publicKey()),
+  const response = await fetch(`https://horizon-testnet.stellar.org/accounts/${funder.publicKey()}`);
+  if (!response.ok) throw new Error(`Horizon HTTP ${response.status} for borrower trustlines`);
+  const source = await response.json();
+  const symbols = [market.collateralSymbol, market.debtSymbol].filter(symbol => symbol !== 'XLM');
+  const transaction = new TransactionBuilder(await server.getAccount(account.publicKey()), {
+    fee: '10000', networkPassphrase: Networks.TESTNET,
+  });
+  for (const symbol of symbols) {
+    const trustline = source.balances.find(balance => balance.asset_code === symbol);
+    if (!trustline) throw new Error(`Borrower role has no ${symbol} trustline to share.`);
+    transaction.addOperation(Operation.changeTrust({
+      asset: new Asset(symbol, trustline.asset_issuer),
+    }));
+  }
+  const trustlines = transaction.setTimeout(90).build();
+  trustlines.sign(account);
+  const trustlineReceipt = await broadcast(trustlines);
+  const transfer = await invoke(funder, market.collateral, 'transfer', addr(funder.publicKey()),
     addr(account.publicKey()), i128(amount));
-  return { account, transfer };
+  return { account, trustline: trustlineReceipt, transfer };
 }
 
 export async function view(id, method, ...args) {

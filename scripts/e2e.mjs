@@ -31,9 +31,9 @@ if (marketFlag >= 0 && !process.argv[marketFlag + 1]) throw new Error('Expected 
 const selectedMarket = marketFlag < 0 ? defaultMarket : marketById(process.argv[marketFlag + 1]);
 if (!selectedMarket) throw new Error('Unknown market id after --market');
 const { borrower: borrowerRole, provider } = roles();
-const { account: borrower, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
-  await freshFundedAccount(borrowerRole, selectedMarket.collateral, 4_000_000n) :
-  { account: borrowerRole, transfer: null };
+const { account: borrower, trustline, transfer } = selectedMarket.collateralSymbol === 'wETH' ?
+  await freshFundedAccount(borrowerRole, selectedMarket, 4_000_000n) :
+  { account: borrowerRole, trustline: null, transfer: null };
 const owner = borrower.publicKey();
 const seller = provider.publicKey();
 const pool = selectedMarket.pool;
@@ -47,7 +47,8 @@ const result = {
 const path = selectedMarket.id === defaultMarket.id ? 'evidence.json' : `evidence-${selectedMarket.id}.json`;
 const save = () => write(path, result);
 if (transfer) {
-  result.borrowerFunding = { address: owner, transfer };
+  result.borrowerFunding = { address: owner, trustline, transfer };
+  result.transactions.borrowerTrustline = { method: 'changeTrust', ...trustline };
   result.transactions.borrowerCollateralTransfer = {
     contract: selectedMarket.collateral, method: 'transfer', ...transfer,
   };
