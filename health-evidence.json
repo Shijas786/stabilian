@@ -3,58 +3,58 @@
   "provider": "GAB33OCKZO3AKTG6DG7C7EFXPFVA5QDA6EBHVZOKLDRO5FXR7VZEGRNH",
   "pool": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
   "refund": {
-    "vault": "CAKA6WMG5E27VYLQKUMTWU5CVO7PJGRD2NRUYXHRPTXNWVVEFLFZ4LBX",
+    "vault": "CB5DRS2L577ZFYUBV4RVQCSHG4WV2DAZZ2ESOOYLJKBUR5ABSCUCBBVP",
     "trigger": "-11000000",
     "create": {
-      "hash": "e09f7aa81b76eeb7a34cfcd11fa0d90e1bc5332c862af9192178b3b9a816a987",
-      "ledger": 6487783,
-      "value": "CAKA6WMG5E27VYLQKUMTWU5CVO7PJGRD2NRUYXHRPTXNWVVEFLFZ4LBX"
+      "hash": "275045822a7c4e87f6981d79a7d56d00dd01b0ec589c370d46c200c73bf6c972",
+      "ledger": 6488324,
+      "value": "CB5DRS2L577ZFYUBV4RVQCSHG4WV2DAZZ2ESOOYLJKBUR5ABSCUCBBVP"
     },
-    "expiresAt": 1798462686,
-    "index": "9",
+    "expiresAt": 1798465391,
+    "index": "1",
     "deposit": {
-      "hash": "896b90ee05ae61d538517cd4fd8fc8f7c22df091b067716d7460596012daca89",
-      "ledger": 6487784,
+      "hash": "6f8af8507cb7ec1a26eda1d313fa01641dff8cb4a96a46c83caeb99d6baed877",
+      "ledger": 6488325,
       "value": null
     },
-    "approvedAt": 6487784,
-    "expiration": 6487964,
+    "approvedAt": 6488325,
+    "expiration": 6488505,
     "plan": {
-      "dropBps": "8196",
-      "stressedBlendPrice": "757680",
+      "dropBps": "8808",
+      "stressedBlendPrice": "500640",
       "targetHealth": "15000000",
-      "stressedHealth": "10994155",
-      "repayUsdc": "157565810",
-      "addXlm": "3648390411",
+      "stressedHealth": "10990934",
+      "repayUsdc": "104242794",
+      "addXlm": "3652966091",
       "payout": "10000000",
-      "remainingUsdcDebt": "580009743",
-      "afterHealth": "11183706",
+      "remainingUsdcDebt": "380026510",
+      "afterHealth": "11280149",
       "meetsTarget": false,
       "decimals": 7,
-      "currentHealth": "60943213",
-      "shortfall": "147565810",
+      "currentHealth": "92205824",
+      "shortfall": "94242794",
       "suggested": "200000",
       "suggestedBps": "200",
-      "minimum": "60443781"
+      "minimum": "91393766"
     },
     "fund": {
-      "hash": "bbc3cf347902a2737350c80fd0645b16c2e69442af7b91b844dc0f9a4e8796a5",
-      "ledger": 6487785,
+      "hash": "e755e8f5d6697e10c78b356e949cd23429400077c2a0715466a0cf176a6e278b",
+      "ledger": 6488326,
       "value": null
     },
     "locked": "10000000",
-    "before": "531932901",
-    "providerBefore": "2655000000",
+    "before": "351623880",
+    "providerBefore": "2636000000",
     "result": {
-      "hash": "cfaa3a61c409c3a1810b110de81d01a0d5d2beeec769bb85952c48e205655853",
-      "ledger": 6487812,
-      "source": "GB75YWRMDOOYKY56572MD64VYIINAIN7YNNKWS6RG7UEVAG6IESQL7U6",
+      "hash": "5a6a1795fff88881f9991f62a042ce5cfd4e94347bfb8d7968edbc72690e2c70",
+      "ledger": 6488353,
+      "source": "GCXM4AEY2YX6M3NEZ2X3NGH4Z52LREBFCTFPQ44WQ2OUSAR357YC27RH",
       "status": "Expired",
       "price": null,
       "repaid": "0"
     },
-    "after": "531932901",
-    "providerAfter": "2665000000",
+    "after": "351623880",
+    "providerAfter": "2646000000",
     "remaining": "0"
   }
 }
