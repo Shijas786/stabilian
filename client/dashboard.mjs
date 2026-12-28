@@ -95,7 +95,7 @@ function account() {
   const connect = create => run('Confirm on your device…', async () => {
     if (!window.PublicKeyCredential) throw Error('Open in a secure browser with passkey support.');
     if (create) {
-      const result = await userWallet().create(`${providerMode() ? 'Provider' : 'Borrower'} · ${new Date().toLocaleString()}`);
+      const result = await userWallet().create(providerMode() ? 'Provider' : 'Borrower');
       signer = result.address;
       confirmed('Passkey created', result.hash, 'Claim testnet assets to get started. Use a separate passkey for the other side of a policy.');
     } else {
