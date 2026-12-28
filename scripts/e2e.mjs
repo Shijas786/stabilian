@@ -67,7 +67,7 @@ const index = (await view(pool, 'get_reserve', addr(selectedMarket.debt))).confi
 const debt = async () => (await position()).liabilities[index] || 0n;
 const now = () => Math.floor(Date.now() / 1000);
 const premium = unit;
-const payout = 20n * unit;
+let payout = 20n * unit;
 
 const price = await view(guard, 'price', sym(selectedMarket.oracleAsset));
 result.initialPrice = price;
@@ -85,17 +85,19 @@ if (outstanding <= payout * 2n) {
   const collateralAmount = outstanding ? 0n :
     selectedMarket.collateralSymbol === 'wETH' ? 500_000n : 1000n * unit;
   if (selectedMarket.collateralSymbol === 'wETH' && !outstanding) {
+    let health = await projectedHealth(selectedMarket, owner, 60n * unit, collateralAmount);
+    const borrow = health < 2n * unit ? 30n * unit : 60n * unit;
+    if (borrow !== 60n * unit) health = await projectedHealth(selectedMarket, owner, borrow, collateralAmount);
+    assert.ok(health >= 2n * unit, 'Projected Blend health is below 2 even at a 30 USDC borrow.');
+    payout = borrow / 3n;
+    result.opening = { collateral: collateralAmount, borrow, projectedHealth: health };
     await act('supplyCollateral', borrower, pool, 'submit', addr(owner), addr(owner), addr(owner),
       vec(request(selectedMarket.collateral, 2, collateralAmount)));
-    let health = await projectedHealth(selectedMarket, owner, 60n * unit);
-    const borrow = health < 2n * unit ? 30n * unit : 60n * unit;
-    if (borrow !== 60n * unit) health = await projectedHealth(selectedMarket, owner, borrow);
-    assert.ok(health >= 2n * unit, 'Projected Blend health is below 2 even at a 30 USDC borrow.');
-    result.opening = { collateral: collateralAmount, borrow, projectedHealth: health };
     await act('borrow', borrower, pool, 'submit', addr(owner), addr(owner), addr(owner),
       vec(request(selectedMarket.debt, 4, borrow)));
   } else {
     result.opening = { collateral: collateralAmount, borrow: 60n * unit - outstanding };
+    payout = result.opening.borrow / 3n;
     await act(
       'open',
       borrower,
