@@ -25,6 +25,11 @@
       "source": "/dashboard",
       "destination": "/position.html",
       "permanent": false
+    },
+    {
+      "source": "/break",
+      "destination": "/break.html",
+      "permanent": false
     }
   ],
   "headers": [

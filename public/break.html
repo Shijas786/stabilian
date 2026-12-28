@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stabilian · Try to break it</title>
+<meta name="description" content="Real failing Stellar testnet transactions proving Stabilian's deployed policy contracts refuse invalid settlements, early refunds, and unauthorized calls.">
+<meta property="og:title" content="Stabilian · Try to break it">
+<meta property="og:description" content="Every attack is a real testnet transaction the contract refuses, with its on-chain failure receipt.">
+<meta property="og:image" content="https://stabilian.vercel.app/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#e8eeec">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="dashboard.css">
+<style>
+.break-intro {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.55;
+  margin: 0 0 1.5rem;
+}
+.break-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 1.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.break-meta b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.attack-list {
+  display: grid;
+  gap: 1rem;
+}
+.attack-card {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.15rem 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.attack-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.attack-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.attack-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #8f2318;
+  background: rgba(180, 45, 32, 0.1);
+  border: 1px solid rgba(180, 45, 32, 0.22);
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  white-space: nowrap;
+}
+.attack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+.attack-field {
+  min-width: 0;
+}
+.attack-label {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+.attack-value {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.attack-error {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.84rem;
+  color: #8f2318;
+  background: rgba(180, 45, 32, 0.06);
+  border-radius: 6px;
+  padding: 0.25rem 0.45rem;
+  display: inline-block;
+  margin-bottom: 0.35rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.attack-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.attack-foot code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+.attack-link {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+.attack-link:hover {
+  border-bottom-color: var(--ink);
+}
+@media (max-width: 700px) {
+  .attack-grid {
+    grid-template-columns: 1fr;
+  }
+  .attack-card {
+    padding: 1rem;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+ <a class="word" href="/"><img src="/stabilian.svg" width="28" height="28" alt="">Stabilian</a>
+ <nav aria-label="Navigation"><a href="/position.html">Dashboard</a><a href="/break.html" aria-current="page">Try to break it</a></nav>
+</header>
+<main>
+ <div class="network">
+  <span>Stellar testnet</span>
+  <span id="market-label">testnet-xlm</span>
+ </div>
+ <h1>Try to break it</h1>
+ <p class="break-intro">Every attack below is a real Stellar testnet transaction sent against the live deployed Stabilian contracts that the contract refused on-chain. Each row links directly to the failed transaction receipt on stellar.expert.</p>
+ <div class="break-meta" id="meta">Loading on-chain receipts…</div>
+ <section class="attack-list" id="attacks" aria-live="polite"></section>
+ <footer>
+  <a href="/position.html">Open dashboard</a>
+  <a href="https://github.com/Shijas786/stabilian#testnet-receipts--28-december-2026">Published receipts ↗</a>
+  <a href="/">← Back to Stabilian</a>
+ </footer>
+</main>
+<script type="module" src="break.js"></script>
+</body>
+</html>

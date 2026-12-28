@@ -44,6 +44,8 @@ Dashboard client transactions using a software authenticator: [claim](https://st
 
 ## Testnet receipts · 28 December 2026
 
+See also **[Try to break it](https://stabilian.vercel.app/break.html)** ([`attacks.json`](attacks.json), [`scripts/attacks.mjs`](scripts/attacks.mjs)): 8 real failing Stellar testnet transactions proving the deployed `testnet-xlm` contracts refuse early settlement, funding after trigger, unauthorized calls, double settlement, early expiry, cancelling funded vaults, invalid terms, and third-party premium claims.
+
 | Step | Receipt | Result |
 | --- | --- | --- |
 | Borrow | [Blend submit](https://stellar.expert/explorer/testnet/tx/fe9e7bce628f79ddf313a5108f0072d3c131b32145a20cd65a9d722ca88512b5) | 20.9972868 USDC against existing XLM collateral |
