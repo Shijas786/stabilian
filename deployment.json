@@ -9,36 +9,36 @@
   "feedId": "017be2f55a000332000000000000000000000000000000000000000000000000",
   "uploads": {
     "oracle_guard": {
-      "hash": "41e82ceacb129f5c40f73c121434948a543a6c1c8cc10b28eb61817004728d4e",
-      "ledger": 6483239,
+      "hash": "a5093fe929e737dd023293ee692d0197d092af0e99ce97376f415a1105ce3d8f",
+      "ledger": 6483414,
       "wasmHash": "93f1092d352f291023f889a0ee93d9d6347bdca90a73fe6d8861d62d57c2b9fb"
     },
     "policy": {
-      "hash": "7dd8ffb8e42c771e9ef204532f23ec50413654af2bdc96f494f621a5c518e59b",
-      "ledger": 6483241,
-      "wasmHash": "f64f21040bd1b43a81e75addb41dac3e7d0578277a90708f9fb71ffa7198364f"
+      "hash": "e2fb75669c35ca4b8f54e8a092978fdaf7454c554565b156aae4e0c2b483a6bd",
+      "ledger": 6483416,
+      "wasmHash": "397f4bb456015087b89e4b0e22ec3982e6b862e39c277f3c173d08da22dfa19b"
     },
     "factory": {
-      "hash": "b46faec0053c762a579fe613aa9e1fda75818c078aa22ace477a96c637f6cb75",
-      "ledger": 6483242,
+      "hash": "5c8fbc305a84d8548ef18e35f458fd0a34d995d6906e2f44996215610b1e731a",
+      "ledger": 6483417,
       "wasmHash": "c2499a3e92c6f8ad1ddc1f968bbbb13c36b3c8688aca9eeea40f7e2bfd549933"
     }
   },
   "deployments": {
     "guard": {
-      "hash": "6f07067d9663f6033e71804701842671540ace04b461c71538602df87304c261",
-      "ledger": 6483240,
-      "address": "CDXCKREDVIDSHP7YFYLDSGMXAGVXYRAA4L5Q2HM4RB7RBZIOXLVZ57DT"
+      "hash": "944a2e31de988dddaa5b0dfbb50b083de049f2a386f00820610f971702667ebf",
+      "ledger": 6483415,
+      "address": "CAO3REPG4KN6RF44EIZAMNRKV4KNSQKRUCEOJHMCDHY5IXLQ5IJAWU4H"
     },
     "factory": {
-      "hash": "11bc41301a1012ae3dbd235d4e8f9c196b134cc31cb5d444c936bcdc6cfec1c7",
-      "ledger": 6483243,
-      "address": "CD3C72ZQWLKNEPC4AARKWVJHLEQLBH5SZEMQXWPIATDXZKYWFYHEXCIT"
+      "hash": "632f8fdd2cb46213a4f6fd3644b37bfb1b21077832c2d446b13270ebcc3daade",
+      "ledger": 6483418,
+      "address": "CBXEJZDDR7DM5PGIGCS7OEEYYMQTBZJ4VZVC7WFMNUOLEH7YIBXA2ACX"
     },
     "strictGuard": {
-      "hash": "2fbce7dcec88819613ef06e1357ffe64477771f9900ea838fe6e26068eb2b285",
-      "ledger": 6483244,
-      "address": "CCWTM74FAGTYQWN55ZNBHX3AZDXLKEJYFK2RKLVNTM6QBZBX5XLTB55N"
+      "hash": "891c5c7ed3aca6176ad889d84cd0980378ad86bad224cc42d753b095973a5bbe",
+      "ledger": 6483419,
+      "address": "CCO2XGP3TP3H7H3MNZLVGWJMJEWZBS622Z7YBCMYJBFSKGKLLGWXGYDQ"
     }
   }
 }

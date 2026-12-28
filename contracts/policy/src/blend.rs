@@ -2,10 +2,12 @@
 use crate::{PolicyError, PolicyTerms};
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contractclient, contracttype, token, vec, Address, Env, IntoVal, Map, Symbol, Vec,
+    contractclient, contracttype, token, vec, Address, Env, IntoVal, Map, Symbol, Val, Vec,
 };
 
+const USER_LIQUIDATION: u32 = 0;
 const REPAY: u32 = 5;
+const DELETE_LIQUIDATION_AUCTION: u32 = 9;
 pub const RATE_SCALAR: i128 = 1_000_000_000_000;
 
 #[contracttype]
@@ -66,6 +68,7 @@ pub struct Reserve {
 #[contractclient(name = "PoolClient")]
 #[allow(dead_code)]
 pub trait Pool {
+    fn get_auction(env: Env, auction_type: u32, user: Address) -> Val;
     fn get_reserve(env: Env, asset: Address) -> Reserve;
     fn get_positions(env: Env, address: Address) -> Positions;
     fn submit(
@@ -116,6 +119,23 @@ pub fn repay(env: &Env, terms: &PolicyTerms) -> Result<i128, PolicyError> {
     let vault = env.current_contract_address();
     let token = token::Client::new(env, &market.payout_asset);
     let before = token.balance(&vault);
+    let pool = PoolClient::new(env, &market.pool);
+    let mut requests = vec![
+        env,
+        Request {
+            address: market.payout_asset.clone(),
+            amount,
+            request_type: REPAY,
+        },
+    ];
+    // Blend traps on a missing auction and checks health after the entire batch.
+    if let Ok(Ok(_)) = pool.try_get_auction(&USER_LIQUIDATION, &terms.borrower) {
+        requests.push_back(Request {
+            address: terms.borrower.clone(),
+            amount: 0,
+            request_type: DELETE_LIQUIDATION_AUCTION,
+        });
+    }
     env.authorize_as_current_contract(vec![
         env,
         InvokerContractAuthEntry::Contract(SubContractInvocation {
@@ -127,19 +147,7 @@ pub fn repay(env: &Env, terms: &PolicyTerms) -> Result<i128, PolicyError> {
             sub_invocations: Vec::new(env),
         }),
     ]);
-    let result = PoolClient::new(env, &market.pool).submit(
-        &terms.borrower,
-        &vault,
-        &vault,
-        &vec![
-            env,
-            Request {
-                address: market.payout_asset.clone(),
-                amount,
-                request_type: REPAY,
-            },
-        ],
-    );
+    let result = pool.submit(&terms.borrower, &vault, &vault, &requests);
     if result.liabilities.get(index).unwrap_or(0) >= shares
         || before - token.balance(&vault) != amount
     {

@@ -40,6 +40,13 @@ struct Pool;
 
 #[contractimpl]
 impl Pool {
+    pub fn start_auction(env: Env, user: Address, max_debt: i128) {
+        env.storage().instance().set(&user, &max_debt);
+    }
+    pub fn get_auction(env: Env, auction_type: u32, user: Address) -> i128 {
+        assert_eq!(auction_type, 0);
+        env.storage().instance().get(&user).unwrap()
+    }
     pub fn set_debt(env: Env, value: i128) {
         env.storage().instance().set(&0u32, &value);
     }
@@ -109,6 +116,16 @@ impl Pool {
             .liabilities
             .get(3)
             .unwrap();
+        if let Some(max_debt) = env.storage().instance().get::<_, i128>(&from) {
+            let cancel = requests.get(1).unwrap();
+            assert_eq!(cancel.request_type, 9);
+            assert_eq!(cancel.address, from);
+            assert_eq!(cancel.amount, 0);
+            env.storage().instance().remove(&from);
+            assert!(prev - request.amount <= max_debt);
+        } else {
+            assert_eq!(requests.len(), 1);
+        }
         Self::set_debt(env.clone(), prev - request.amount);
         Self::get_positions(env, from)
     }
@@ -193,6 +210,41 @@ fn premium_and_payout_are_fully_collateralized() {
     assert_eq!(policy.settlement_price, Some(75 * UNIT));
     assert_eq!(s.token.balance(&s.policy.address), 0);
     assert_eq!(s.token.balance(&s.settlement_target), 500 * UNIT);
+}
+
+#[test]
+fn exercise_clears_a_liquidation_when_repayment_restores_health() {
+    let s = setup(75 * UNIT);
+    s.policy.deposit_premium();
+    s.policy.fund(&s.provider);
+    let pool = PoolClient::new(&s.env, &s.settlement_target);
+    pool.start_auction(&s.borrower, &(150 * UNIT));
+
+    s.policy.settle();
+    assert_eq!(s.policy.get().repaid, 500 * UNIT);
+    assert!(pool.try_get_auction(&0, &s.borrower).is_err());
+    assert_eq!(
+        pool.get_positions(&s.borrower).liabilities.get(3),
+        Some(100 * UNIT)
+    );
+}
+
+#[test]
+fn insufficient_repayment_preserves_auction_and_collateral() {
+    let s = setup(75 * UNIT);
+    s.policy.deposit_premium();
+    s.policy.fund(&s.provider);
+    let pool = PoolClient::new(&s.env, &s.settlement_target);
+    pool.start_auction(&s.borrower, &(90 * UNIT));
+
+    assert!(s.policy.try_settle().is_err());
+    assert_eq!(s.policy.get().status, PolicyStatus::Active);
+    assert_eq!(s.token.balance(&s.policy.address), 500 * UNIT);
+    assert_eq!(pool.get_auction(&0, &s.borrower), 90 * UNIT);
+    assert_eq!(
+        pool.get_positions(&s.borrower).liabilities.get(3),
+        Some(600 * UNIT)
+    );
 }
 
 #[test]
