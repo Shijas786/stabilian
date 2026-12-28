@@ -1,19 +1,36 @@
 name: Attest deployed contracts
 
 on:
+  pull_request:
+    paths: [deployment.json, rust-toolchain.toml, .github/workflows/release.yml]
   push:
     branches: [main]
-    paths: [deployment.json]
+    paths: [deployment.json, rust-toolchain.toml, .github/workflows/release.yml]
   workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: stellar/stellar-cli@v30.1.0
+        with:
+          version: '30.1.0'
+      - name: Reproduce the deployed contracts
+        run: |
+          npm run build
+          jq -r '.uploads | to_entries[] | "\(.value.wasmHash)  target/wasm32v1-none/release/shield_\(.key).wasm"' deployment.json | sha256sum -c -
+
   attest:
-    if: github.ref == 'refs/heads/main'
+    needs: reproduce
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +60,10 @@ jobs:
             tag="testnet-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}_${package}_pkg0.1.0_cli30.1.0"
             gh release download "$tag" --pattern '*.wasm'
             file="${package}_v0.1.0.wasm"
-            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow stellar-expert/soroban-build-workflow/.github/workflows/release.yml \
+              --signer-digest 17be6f665b011ed3fdf4008b8619f708be7f41f8 \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF" \
+              --deny-self-hosted-runners
             echo "$(jq -er --arg name "$name" '.uploads[$name].wasmHash' deployment.json)  $file" | sha256sum -c -
           done
