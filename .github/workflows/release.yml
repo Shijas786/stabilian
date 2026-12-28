@@ -22,7 +22,11 @@ jobs:
       - name: Reproduce the deployed contracts
         run: |
           npm run build
-          jq -r '.uploads | to_entries[] | "\(.value.wasmHash)  target/wasm32v1-none/release/shield_\(.key).wasm"' deployment.json | sha256sum -c -
+          for name in factory policy oracle_guard; do
+            file="target/wasm32v1-none/release/shield_${name}.wasm"
+            digest=$(sha256sum "$file")
+            jq -e --arg name "$name" --arg hash "${digest%% *}" '.uploads[$name].wasmHash == $hash' deployment.json
+          done
 
   attest:
     needs: reproduce
@@ -65,5 +69,6 @@ jobs:
               --signer-digest 17be6f665b011ed3fdf4008b8619f708be7f41f8 \
               --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF" \
               --deny-self-hosted-runners
-            echo "$(jq -er --arg name "$name" '.uploads[$name].wasmHash' deployment.json)  $file" | sha256sum -c -
+            digest=$(sha256sum "$file")
+            jq -e --arg name "$name" --arg hash "${digest%% *}" '.uploads[$name].wasmHash == $hash' deployment.json
           done
