@@ -1,5 +1,5 @@
 import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
-import { amount, balanceAmount, healthTriggerReason, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
+import { amount, balanceAmount, collateralMarket, healthTriggerReason, marketMismatch, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
 import { renderOverview } from './overview.mjs';
 import { snapshotPlan } from '../lib/plan.mjs';
 import { preview } from '../lib/underwriting.mjs';
