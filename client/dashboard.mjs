@@ -1,6 +1,6 @@
 import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
 import { amount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
-import { renderOverview, startOverview } from './overview.mjs';
+import { renderOverview } from './overview.mjs';
 import { renderVaults } from './vaults.mjs';
 import { passkeys } from './passkeys.mjs';
 import { openLoan, createPolicy, claim, rebalance } from './position.mjs';
@@ -144,18 +144,26 @@ function adjust(action, suggested) {
   }
 }
 
+function browse(filter) {
+  $('filter').value = filter;
+  renderVaults(snapshot);
+  $('vaults').scrollIntoView();
+}
+
+function request() {
+  if (!signer) return account();
+  if (!snapshot?.funds) return refresh();
+  if (BigInt(snapshot.position.usdcDebt)) requestPolicy();
+  else loan();
+}
+
 function actions({ provider, funds, position }) {
   const buttons = [];
   if (!signer) buttons.push(button('Get started ↗', account, 'primary'));
   if (signer && funds && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', () =>
     review('Claim testnet assets', [['Receive XLM', '50'], ['Receive Blend USDC', '5']],
       'One grant per address. These tokens have no monetary value.', claim), 'primary'));
-  if (provider) buttons.push(button('Browse requests ↓', () => {
-    $('filter').value = 'open';
-    renderVaults(snapshot);
-    $('vaults').scrollIntoView();
-  }));
-  else if (funds) {
+  if (!provider && funds) {
     buttons.push(!BigInt(position.usdcDebt) ? button('Open loan', loan, 'primary') :
       button('Request protection', requestPolicy, 'primary'));
     buttons.push(button('Add XLM', () => adjust('addXlm')));
@@ -183,14 +191,15 @@ async function refresh() {
   const id = ++generation;
   const owner = address(), provider = providerMode();
   snapshot = null;
-  document.querySelector('h1').textContent = provider ? 'Provider desk' : 'Blend position';
+  text('headline', provider ? 'Reading vaults…' : 'Reading Blend…');
   document.querySelectorAll('nav a').forEach(a => {
     if (a.hash === (provider ? '#provider' : '#borrower')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  text('account', `${short(owner)} ↗`);
-  text('connect', signer ? 'My passkey' : 'Connect passkey ↗');
-  text('mode', signer ? 'Connected' : watched ? 'Read only' : 'Published account · read only');
+  text('account', short(owner));
+  text('connect', signer ? 'My passkey' : 'Connect passkey');
+  text('mode', signer ? 'Your passkey is connected.' :
+    `You are viewing a ${watched ? 'public' : 'published'} account. Connect a passkey to manage your own position.`);
   text('available', 'Reading Stellar…');
   text('ledger', 'Refreshing…');
   $('refresh').disabled = true;
@@ -211,7 +220,7 @@ async function refresh() {
     snapshot = { ...vaults, position, funds, address: owner, provider, signer, wallet, review, account, refresh };
     text('available', funds ? `${number(funds.lumens)} XLM · ${number(funds.usdc)} USDC available${!funds.claimed && !funds.stocked ? ' · Faucet empty' : ''}` :
       signer || provider ? 'Balance unavailable. Refresh to retry.' : 'Connect a passkey to manage your own position.');
-    renderOverview(snapshot);
+    renderOverview(snapshot, { request, browse });
     actions(snapshot);
     renderVaults(snapshot);
     $('more').hidden = !vaults.next;
@@ -219,6 +228,7 @@ async function refresh() {
   } catch (e) {
     if (id !== generation) return;
     text('ledger', 'Unavailable');
+    text('headline', 'Couldn’t load this account');
     text('available', 'No snapshot');
     text('alert', `${e.message} Check the address or refresh.`);
     $('alert').hidden = false;
@@ -239,7 +249,7 @@ $('stress').onsubmit = async event => {
   text('plan', 'Calculating…');
   try {
     const { drop, target, payout } = Object.fromEntries(input);
-    const query = new URLSearchParams({ address: view.address, dropBps: +drop * 100,
+    const query = new URLSearchParams({ address: view.address, dropBps: Math.round(+drop * 100),
       targetBps: Math.round(+target * 10000), payout: amount(payout, true) });
     const { plan, decimals } = await api(`position?${query}`);
     if (view !== snapshot || [...input].some(([k,v]) => form.elements[k].value !== v)) return;
@@ -265,5 +275,4 @@ function onRoute() {
   refresh();
 }
 window.addEventListener('hashchange', onRoute);
-startOverview();
 onRoute();
