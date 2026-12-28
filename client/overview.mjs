@@ -25,13 +25,13 @@ function action(title, message, label, onClick) {
   $('primary').onclick = onClick;
 }
 
-function renderProvider({ rows, address, funds, position: p, partial }, totals, browse) {
+function renderProvider({ rows, address, funds, position: p, more }, totals, browse) {
   const { locked, mine, premium, repaid, active } = totals;
   const available = funds && BigInt(funds.usdc);
   const open = rows.filter(r => phase(r, +p.timestamp) === 'Open' && r.state.terms.borrower !== address);
   const share = funds ? percent(locked, locked + available) : null;
   text('headline', open.length ? `${count(open.length, 'open request')}\nfor protection` :
-    partial ? 'No open requests\nin loaded vaults' : 'No open requests\nright now');
+    more ? 'No open requests\nin loaded vaults' : 'No open requests\nright now');
   text('committed', usd(locked));
   text('liquid', usd(available));
   text('exposure', share ? `${share} of capital committed` : 'Balance unavailable');

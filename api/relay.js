@@ -12,4 +12,4 @@ export const POST = endpoint(async (_, request) => {
     throw new Invalid('Expected JSON');
   }
   return relay(body);
-});
+}, 'Stellar did not accept this transaction. Refresh, review it again and retry.');

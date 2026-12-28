@@ -17,6 +17,8 @@ import {
   sym,
   u32,
   u64,
+  nearTrigger,
+  untilTriggered,
   unit,
   usdc,
   vec,
@@ -112,8 +114,26 @@ async function fund(label, trigger, seconds) {
   return policy;
 }
 
-// Deliberately in the money: this exercises a live trigger without manufacturing a price crash.
-const triggered = await fund('triggered', (price * 105n) / 100n, 600);
+// A provider cannot be made to fund a vault the borrower could settle at once.
+{
+  const start = now();
+  const rejected = await act('rejectedCreate', borrower, factory, 'create_policy', bytes(randomBytes(32)), struct({
+    borrower: addr(owner), market: market(guard), trigger_price: i128((price * 105n) / 100n),
+    premium: i128(premium), max_payout: i128(payout), funding_deadline: u64(start + 60),
+    expires_at: u64(start + 600), expiry_grace_period: u64(10),
+  }));
+  await act('rejectedDeposit', borrower, rejected, 'deposit_premium');
+  await assert.rejects(view(rejected, 'fund', addr(seller)), /Error\(Contract, #15\)/);
+  await delay(Math.max(0, start + 66 - now()) * 1000);
+  await act('rejectedCancel', borrower, rejected, 'cancel_unfunded');
+  assert.equal(await balance(rejected), 0n);
+  result.rejected = { policy: rejected, reason: 'Error(Contract, #15)' };
+  save();
+}
+
+// One tick under the live feed, then wait for the market itself to cross it.
+const triggered = await fund('triggered', await nearTrigger(guard), 3600);
+result.triggered.crossed = await untilTriggered(guard, result.triggered.terms.trigger);
 const before = await debt();
 await act('settle', borrower, triggered, 'settle');
 const after = await debt();

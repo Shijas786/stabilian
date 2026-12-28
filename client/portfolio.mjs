@@ -65,7 +65,7 @@ export function policyTerms(input, position, available) {
   if (premium >= payout || premium > BigInt(available)) throw Error('Premium must fit your balance and be less than the payout.');
   if (payout > BigInt(position.usdcDebt) || !BigInt(position.xlmCollateral)) throw Error('Payout requires enough Blend USDC debt and XLM collateral.');
   const minutes = Number(input.minutes);
-  if (!Number.isInteger(minutes) || minutes < 10 || minutes > maxMinutes) throw Error(`Choose 10 to ${maxMinutes} minutes.`);
+  if (!Number.isInteger(minutes) || minutes < 10 || minutes > maxMinutes) throw Error('Choose 10 minutes to just under 6 days (143.9 hours).');
   const start = Number(position.timestamp);
-  return { premium, payout, trigger, deadline: start + Math.min(1800, minutes * 30), expiry: start + minutes * 60, grace: 120 };
+  return { premium, payout, trigger, deadline: start + Math.min(86400, minutes * 30), expiry: start + minutes * 60, grace: 120 };
 }

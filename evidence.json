@@ -1,135 +1,141 @@
 {
-  "factory": "CC2D5HTPZ73R47MSMZJBMH5C53KUWJPXY5S4UIVXSE37K6C6UXIQ5XGY",
+  "factory": "CB6YN5MJ53SMJ7XCLOE7H2LFRBVCGYXFWPDUXJTA54YT65L5U6QITRWX",
   "guard": "CCDTMYNMDJYYU7K6GMJ6E54FMINRXPPEZG2TP2OLL465G7KMVSUEYNH2",
   "borrower": "GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS",
   "provider": "GAB33OCKZO3AKTG6DG7C7EFXPFVA5QDA6EBHVZOKLDRO5FXR7VZEGRNH",
   "transactions": {
-    "open": {
-      "contract": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
-      "method": "submit",
-      "hash": "ad01e08edbe25c9290bd2ff79a14ec60b55ddb07bc7fa9e3b29a694e55e34f3a",
-      "ledger": 6483891,
-      "value": {
-        "collateral": {
-          "0": "2790393573"
-        },
-        "liabilities": {
-          "3": "541057356"
-        },
-        "supply": {}
-      }
+    "rejectedCreate": {
+      "contract": "CB6YN5MJ53SMJ7XCLOE7H2LFRBVCGYXFWPDUXJTA54YT65L5U6QITRWX",
+      "method": "create_policy",
+      "hash": "fa07145061879f8381039a73679eaa6ec4eaa487acebcb671f10d8054a4155d8",
+      "ledger": 6487858,
+      "value": "CCKXL5PUDPG33AD2NYXCM6H45KO46AGCMY3T6C6KAQ764DQIPEEO75FG"
+    },
+    "rejectedDeposit": {
+      "contract": "CCKXL5PUDPG33AD2NYXCM6H45KO46AGCMY3T6C6KAQ764DQIPEEO75FG",
+      "method": "deposit_premium",
+      "hash": "9048fc1619c1051b9df488715cf4c455d4ea540df524262421f6d7b40d6a0c3d",
+      "ledger": 6487859,
+      "value": null
+    },
+    "rejectedCancel": {
+      "contract": "CCKXL5PUDPG33AD2NYXCM6H45KO46AGCMY3T6C6KAQ764DQIPEEO75FG",
+      "method": "cancel_unfunded",
+      "hash": "c4dda6409102d8ff91742a6947325524f9f99fddfdb16736787d0678e25bde5c",
+      "ledger": 6487871,
+      "value": null
     },
     "triggeredCreate": {
-      "contract": "CC2D5HTPZ73R47MSMZJBMH5C53KUWJPXY5S4UIVXSE37K6C6UXIQ5XGY",
+      "contract": "CB6YN5MJ53SMJ7XCLOE7H2LFRBVCGYXFWPDUXJTA54YT65L5U6QITRWX",
       "method": "create_policy",
-      "hash": "f5700bca2b3d89ec33c9ab9f7c3ccf0c39566d707aa5fe70b045bd23214c5d8d",
-      "ledger": 6483892,
-      "value": "CCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXELTLI"
+      "hash": "67a6fb9a1c8c93e84ad8b9f1df778da370fd179c1bf8783f3607958a6e250101",
+      "ledger": 6487872,
+      "value": "CBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSNSMZ"
     },
     "triggeredDeposit": {
-      "contract": "CCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXELTLI",
+      "contract": "CBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSNSMZ",
       "method": "deposit_premium",
-      "hash": "0d6ffd9374b3704ea3b8236430317ed9ac73a5bed7fa0150d8746558ef75dafc",
-      "ledger": 6483893,
+      "hash": "99fa1b7af8b9150ed21eb65840a604ff70bc1cec673f8f4c568b43fd165f4835",
+      "ledger": 6487873,
       "value": null
     },
     "triggeredFund": {
-      "contract": "CCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXELTLI",
+      "contract": "CBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSNSMZ",
       "method": "fund",
-      "hash": "68749de5d38ffbbfee0714cffea8d0dac8d4d9407816154563c48635a769eaf0",
-      "ledger": 6483894,
+      "hash": "351ee8b2cbf53743e53f579a8686e43a5a189692b14abfafd7870881da78818c",
+      "ledger": 6487874,
       "value": null
     },
     "settle": {
-      "contract": "CCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXELTLI",
+      "contract": "CBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSNSMZ",
       "method": "settle",
-      "hash": "59c07aa0b956ceb8db6695b989c68ba9a7c20d9680fe33102185b7e47e76b980",
-      "ledger": 6483895,
+      "hash": "9ae6021a6ab49eb9945784b7237d5b3245eb52e3fa6b95598207835dbb97f68e",
+      "ledger": 6488195,
       "value": null
     },
     "expiringCreate": {
-      "contract": "CC2D5HTPZ73R47MSMZJBMH5C53KUWJPXY5S4UIVXSE37K6C6UXIQ5XGY",
+      "contract": "CB6YN5MJ53SMJ7XCLOE7H2LFRBVCGYXFWPDUXJTA54YT65L5U6QITRWX",
       "method": "create_policy",
-      "hash": "7a7fd691c809455277c77c78528e6272cf48c6a85c9b6c67ab386bc4dd81f2bb",
-      "ledger": 6483896,
-      "value": "CBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOKVY"
+      "hash": "43c30b670095b7fca330421e0acf5e677bd15e33013ce7411fbe241de0c4669b",
+      "ledger": 6488196,
+      "value": "CAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6GLR"
     },
     "expiringDeposit": {
-      "contract": "CBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOKVY",
+      "contract": "CAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6GLR",
       "method": "deposit_premium",
-      "hash": "8479bde4262e9311b57a43c014d3737d8268e8c2737d8edb8fba2f41fbfb4e13",
-      "ledger": 6483897,
+      "hash": "fdbc71e593224af640a08faf638a0911b149362c08c82fb8d56af824da9598b8",
+      "ledger": 6488197,
       "value": null
     },
     "expiringFund": {
-      "contract": "CBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOKVY",
+      "contract": "CAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6GLR",
       "method": "fund",
-      "hash": "58cf83337df4835e744e02b309257e5d80092b45c167abdaf9d2efbdb0fe1852",
-      "ledger": 6483898,
+      "hash": "d1083d5ddd35d0fe4855940c8902d3fa4b033edc4ac60fccba36bd43668b444f",
+      "ledger": 6488198,
       "value": null
     },
     "expire": {
-      "contract": "CBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOKVY",
+      "contract": "CAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6GLR",
       "method": "expire",
-      "hash": "fb089dcb81cb8016b85b273902fd9879963b924cd85c4af52cc36435911da23f",
-      "ledger": 6483914,
-      "value": null,
-      "sponsored": true
+      "hash": "4736a435fc44877bcefb1c3d3eee3fed61606c8ab179f4430e8706386301e33d",
+      "ledger": 6488214,
+      "value": null
     }
   },
-  "initialPrice": "1107150",
+  "initialPrice": "1101100",
   "staleCheck": {
     "strictGuard": "CDYVXWC4XLMBR65WDZ2TJCXIMNMXHHLNMEL7FRMH7OCNQTEHM5HLCOKR",
     "reason": "HostError: Error(Contract, #5)",
-    "ledger": 6483890
-  },
-  "opening": {
-    "xlm": "0",
-    "borrow": "399991433"
+    "ledger": 6487857
   },
   "initialPosition": {
     "collateral": {
       "0": "2790393573"
     },
     "liabilities": {
-      "3": "541057356"
+      "3": "531932901"
     },
     "supply": {}
   },
+  "rejected": {
+    "policy": "CCKXL5PUDPG33AD2NYXCM6H45KO46AGCMY3T6C6KAQ764DQIPEEO75FG",
+    "reason": "Error(Contract, #15)"
+  },
   "triggered": {
     "terms": {
-      "trigger": "1162507",
+      "trigger": "1101099",
       "premium": "10000000",
       "payout": "200000000",
-      "deadline": 1798443177,
-      "expiry": 1798443717,
+      "deadline": 1798463077,
+      "expiry": 1798466617,
       "grace": 10
     },
     "references": [
-      "WCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXEKAAAAAAAAAAAAHZYU",
-      "WCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXEKAAAAAAAAAAAAKILU"
+      "WBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSMAAAAAAAAAAAAFVUC",
+      "WBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSMAAAAAAAAAAAAIEHC"
     ],
-    "policy": "CCVPSMVFJMTG3FUSQKIBO3QYTFUP2DYEE45RT46UYJSB6MPAIJXELTLI",
-    "providerBefore": "9640000000",
-    "providerFunded": "9450000000",
+    "policy": "CBTF2CUFPREBZVRI6O5C37MHKPCC3CLWHW3K24UHWKUXZ5HRHRSSNSMZ",
+    "providerBefore": "2625000000",
+    "providerFunded": "2435000000",
     "collateral": "200000000",
-    "before": "541057356",
-    "after": "360704946",
+    "crossed": "1100676",
+    "before": "531932901",
+    "after": "351623880",
     "settled": {
-      "created_at": "1798443121",
-      "funded_at": "1798443131",
+      "created_at": "1798463021",
+      "funded_at": "1798463031",
       "provider": "GAB33OCKZO3AKTG6DG7C7EFXPFVA5QDA6EBHVZOKLDRO5FXR7VZEGRNH",
       "repaid": "200000000",
-      "settled_at": "1798443136",
-      "settlement_price": "1107150",
+      "settled_at": "1798464636",
+      "settlement_price": "1100676",
       "status": [
         "Triggered"
       ],
       "terms": {
         "borrower": "GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS",
-        "expires_at": "1798443717",
+        "expires_at": "1798466617",
         "expiry_grace_period": "10",
-        "funding_deadline": "1798443177",
+        "funding_deadline": "1798463077",
         "market": {
           "collateral": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
           "oracle_asset": "XLM",
@@ -139,43 +145,43 @@
         },
         "max_payout": "200000000",
         "premium": "10000000",
-        "trigger_price": "1162507"
+        "trigger_price": "1101099"
       }
     }
   },
   "expiring": {
     "terms": {
-      "trigger": "553575",
+      "trigger": "550550",
       "premium": "10000000",
       "payout": "200000000",
-      "deadline": 1798443196,
-      "expiry": 1798443211,
+      "deadline": 1798464697,
+      "expiry": 1798464712,
       "grace": 10
     },
     "references": [
-      "WBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOAAAAAAAAAAAAGY32",
-      "WBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOAAAAAAAAAAAALJI2"
+      "WAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6AAAAAAAAAAAAHTG4",
+      "WAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6AAAAAAAAAAAAKCV4"
     ],
-    "policy": "CBVTL4HANFFBYJERWIRGFS2R27JKGVLZ7ZHPYU6HZBWODLM2YZRVOKVY",
-    "providerBefore": "9450000000",
-    "providerFunded": "9260000000",
+    "policy": "CAE3L36JR42GKWNREYXBXCN2PSVEK3LW4HXNUHTJX6EFGNRM5IWR6GLR",
+    "providerBefore": "2435000000",
+    "providerFunded": "2245000000",
     "collateral": "200000000",
-    "providerAfter": "9460000000",
+    "providerAfter": "2445000000",
     "final": {
-      "created_at": "1798443141",
-      "funded_at": "1798443151",
+      "created_at": "1798464641",
+      "funded_at": "1798464651",
       "provider": "GAB33OCKZO3AKTG6DG7C7EFXPFVA5QDA6EBHVZOKLDRO5FXR7VZEGRNH",
       "repaid": "0",
-      "settled_at": "1798443231",
+      "settled_at": "1798464731",
       "settlement_price": null,
       "status": [
         "Expired"
       ],
       "terms": {
         "borrower": "GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS",
-        "expires_at": "1798443211",
+        "expires_at": "1798464712",
         "expiry_grace_period": "10",
-        "funding_deadline": "1798443196",
+        "funding_deadline": "1798464697",
         "market": {
           "collateral": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
           "oracle_asset": "XLM",
@@ -185,7 +191,7 @@
         },
         "max_payout": "200000000",
         "premium": "10000000",
-        "trigger_price": "553575"
+        "trigger_price": "550550"
       }
     }
   }

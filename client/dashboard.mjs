@@ -136,8 +136,8 @@ function loan() {
 }
 
 function requestPolicy() {
-  show('Choose a trigger', el('p', 'The provider reviews this trigger before locking USDC.'),
-    button('Blend loan health', () => policyForm(true), 'primary'),
+  show('Choose a trigger', el('p', 'The provider reviews this trigger before locking USDC. Blend loan health is recommended: it follows the same price Blend uses to liquidate. The XLM price feed is a separate source and can differ from Blend’s price.'),
+    button('Blend loan health · recommended', () => policyForm(true), 'primary'),
     button('XLM price feed', () => policyForm(false)));
 }
 
@@ -146,17 +146,18 @@ function policyForm(health) {
   if (!health && !position.market) return show('Price unavailable', el('p', 'Refresh when both feeds are available.'));
   const trigger = health ? '1.1' : String(Number(BigInt(position.market.price) * 90n / 100n) / 1e7);
   const source = health ? `Blend health ${number(position.healthFactor, position.decimals)}` : `Feed $${number(position.market.price)} per XLM`;
-  fields('Request protection', `${source}. Borrowed ${number(position.usdcDebt)} USDC. Up to six days including grace.`,
+  fields('Request protection', `${source}. Borrowed ${number(position.usdcDebt)} USDC. Providers can fund during the first half of the term, up to 24 hours. Up to six days including grace.`,
     [['payout', 'Maximum payout · USDC', '2'], ['premium', 'Premium · USDC', '0.1'],
-      ['trigger', health ? 'Trigger · Blend health' : 'Trigger · USD per XLM', trigger], ['minutes', 'Duration · minutes', '60', 'numeric']],
+      ['trigger', health ? 'Trigger · Blend health' : 'Trigger · USD per XLM', trigger], ['hours', 'Duration · hours', '24']],
     input => {
-      const terms = policyTerms({ ...input, health }, position, funds.usdc);
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(input.hours)) throw Error('Enter the duration in hours, for example 24 or 0.5.');
+      const terms = policyTerms({ ...input, minutes: Math.round(input.hours * 60), health }, position, funds.usdc);
       const plan = preview(position, terms.trigger, terms.payout, terms.expiry);
       review('Create policy', [['Payout limit · USDC', number(terms.payout)], ['Premium · USDC', number(terms.premium)],
         ['Trigger', triggerLabel(terms.trigger)], ...riskRows(plan, terms.premium, terms.payout),
         ['Fund by', new Date(terms.deadline * 1000).toLocaleString()],
         ['Expiry', new Date(terms.expiry * 1000).toLocaleString()], ['Grace', '2 minutes']],
-      `${health ? healthNotice : 'Blend and guard prices may diverge.'} Deposit the premium next. Protection requires a separate provider and does not guarantee liquidation prevention.`,
+      `${health ? healthNotice : 'Blend and guard prices may diverge.'} If Blend has already started a liquidation auction, the payout is all or nothing: it is sent only when it is large enough to restore health above 1, otherwise nothing is repaid. Deposit the premium next. Protection requires a separate provider and does not guarantee liquidation prevention.`,
       (w, owner) => createPolicy(w, owner, terms), 'Vault created. Open the newest policy below to deposit your premium.');
     });
 }
@@ -232,19 +233,24 @@ function actions({ provider, funds, position }) {
   $('actions').replaceChildren(...buttons);
 }
 
-async function policies() {
+async function policies(owner) {
   const rows = [];
-  let next, incomplete = false;
+  // The account's own vaults are read in full, so its totals never depend on paging.
+  const mine = await api(`policies?account=${owner}`);
+  let next, incomplete = !mine.complete || mine.policies.some(row => row.unavailable);
+  rows.push(...mine.policies.filter(row => !row.unavailable));
+  const seen = new Set(rows.map(row => String(row.index)));
   for (let i = 0; i < pages; i++) {
     const page = await api(`policies${next ? `?before=${next}` : ''}`);
     for (const row of page.policies) {
       if (row.unavailable) incomplete = true;
-      else rows.push(row);
+      else if (!seen.has(String(row.index))) rows.push(row);
     }
     next = page.next;
     if (!next) break;
   }
-  return { rows, next, partial: incomplete || Boolean(next) };
+  rows.sort((a, b) => Number(BigInt(b.index) - BigInt(a.index)));
+  return { rows, next, partial: incomplete, more: Boolean(next) };
 }
 
 async function refresh() {
@@ -274,7 +280,7 @@ async function refresh() {
   history();
   try {
     const [position, vaults, funds] = await Promise.all([
-      api(`position?address=${owner}`), policies(), signer || provider ? api(`wallet?address=${owner}`).catch(() => null) : null,
+      api(`position?address=${owner}`), policies(owner), signer || provider ? api(`wallet?address=${owner}`).catch(() => null) : null,
     ]);
     if (id !== generation) return;
     if (position.address !== owner || position.network !== 'testnet' || (funds && funds.address !== owner)) throw Error('Unexpected account.');
@@ -327,9 +333,14 @@ $('more').onclick = () => { pages += 2; refresh(); };
 $('connect').onclick = account;
 $('account').onclick = lookup;
 $('refresh').onclick = refresh;
+let role;
 function onRoute() {
-  $('filter').value = providerMode() ? 'all' : 'owner';
+  // In-page links such as #monitor keep the current view.
+  if (role === providerMode()) return;
+  role = providerMode();
+  $('filter').value = role ? 'all' : 'owner';
   refresh();
 }
 window.addEventListener('hashchange', onRoute);
-onRoute();
+// A passkey used on this device stays connected across visits, with no prompt.
+userWallet().connect().then(restored => { signer = restored; }, () => {}).finally(onRoute);
