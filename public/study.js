@@ -3,7 +3,7 @@ const $=q=>document.querySelector(q)
 const cv=$('canvas'),ctx=cv.getContext('2d'),system=matchMedia('(prefers-reduced-motion:reduce)')
 let W,H,L,X,Y,frame=0,clock=0,prev=0
 const fullMotion=new URLSearchParams(location.search).get('motion')==='full'
-const motion=$('#motion')
+const motion=$('.motion')
 let still=system.matches&&!fullMotion
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
@@ -198,12 +198,9 @@ function draw(now){
 function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)}
 function updateMotionButton(){
  if(!motion)return
- const label=still?'Play animation':'Pause animation'
  motion.hidden=!system.matches
- motion.title=label
- motion.setAttribute('aria-label',label)
- motion.querySelector('span').textContent=label
- motion.querySelector('path').setAttribute('d',still?'M5 3 17 10 5 17Z':'M4 3h4v14H4ZM12 3h4v14h-4Z')
+ document.body.classList.toggle('still',still)
+ motion.textContent=motion.title=still?'Play motion':'Pause motion'
 }
 function setStill(value){
  halt()
