@@ -11,6 +11,7 @@ function resize(){
  W=Math.max(1,innerWidth);H=Math.max(1,innerHeight)
  extent=Math.max(1,document.documentElement.scrollHeight-H)
  waveLeft=0;waveWidth=W;waveY=H*.63
+ document.body.classList.toggle('simple-layers',reduced&&!still)
  const [width,height]=drawingSize(W,H,devicePixelRatio,reduced&&!still)
  if(cv.width!==width)cv.width=width
  if(cv.height!==height)cv.height=height
@@ -86,8 +87,8 @@ function backdrop(k,u){
  const warmth=k===4?mix:k===5?1-mix:0
  ember.style.opacity=warmth
  tint.style.backgroundColor=`rgb(${rgb.join(',')})`
- tint.style.opacity=.58*(1-warmth)
- mist.style.transform=still?'none':`translate(${4*sin(scene*.9)}%,${3.5-1.1*scene}%) scale(${1.06*(1.12+.05*sin(scene*1.3))}) rotate(${scene*1.2}deg)`
+ tint.style.opacity=(reduced&&!still ? .18 : .58)*(1-warmth)
+ mist.style.transform=still||reduced?'none':`translate(${4*sin(scene*.9)}%,${3.5-1.1*scene}%) scale(${1.06*(1.12+.05*sin(scene*1.3))}) rotate(${scene*1.2}deg)`
 }
 function selectChapter(n){
  if(current===n)return
@@ -162,9 +163,11 @@ let scene
 function draw(now){
  frame=0
  if(!still&&!reduced){
-  slowFrames=now-prev>28&&now-prev<120?slowFrames+1:0
-  if(slowFrames>=24){
+  const elapsed=now-prev
+  slowFrames=elapsed>28&&elapsed<250?slowFrames+1:Math.max(0,slowFrames-1)
+  if(slowFrames>=8){
    reduced=true
+   painted=undefined
    resize()
   }
  }
