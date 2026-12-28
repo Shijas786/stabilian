@@ -20,6 +20,8 @@ The first barrier was intentionally **above** the live price ($0.1162507 vs. $0.
 
 ## Live services
 
+- [View position](https://stabilian.vercel.app) reads Blend without connecting a wallet. To size protection, [stress the position](https://stabilian.vercel.app/api/position?address=GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS&dropBps=9000&targetBps=15000&payout=10000000): a 90% fall in Blend's XLM price, a 1.5 target health factor and 1 USDC of repayment. `plan` estimates the minimum repayment **or** XLM top-up, not both. The [client](client/position.mjs) requires a separate signature for either action.
+- Each policy's `fundingUrl` opens its terms, oracle price and maximum net loss. The [Web NFC helper](public/funding-link.js) writes only that URL. The page rechecks the factory index, vault code, terms and passkey account balance before requesting `fund`. It declines already-triggered or unavailable quotes; the contract itself allows funding at any price, so market risk remains until inclusion.
 - [Borrower risk](https://stabilian.vercel.app/api/position?address=GBNVIBHIL4ZTRDO43C426PMM45U2ARZCGHYHZPNVSMGD3M4LON5YDEFS): pass a `G…` or `C…` address. `healthFactor` is risk-adjusted collateral divided by risk-adjusted liabilities, scaled by `10^decimals`, or `null` without debt. `xlmThreshold` is the lowest safe Blend price tick with other prices and rates fixed; it is `null` without relevant exposure or with XLM liabilities. Reads span the reported ledger range, not an atomic snapshot. `market` is the separate protection quote, or `null` when unavailable.
 - [Policy feed](https://stabilian.vercel.app/api/policies): up to five newest vaults. Pass `?before=<next>` for the next page. `payment_refs()` returns Protocol 30 muxed contract addresses for premium (ID 1) and collateral (ID 2). Both credit the same vault. Use `deposit_premium` and `fund`, **not direct transfers**, to update policy state.
 - [Passkey client](client/passkeys.mjs): on HTTPS, `passkeys()` uses WebAuthn and IndexedDB. Call `create(label)`, `connect()` to restore a local session, `connect(true)` to prompt, `invoke(contractId, method, ...scVals)` to sign, or `disconnect()`. A new account still needs collateral. `POST /api/relay` accepts `{func, auth}` as base64 XDR and uses a server-only `CHANNELS_API_KEY` for OpenZeppelin Channels. Sponsorship covers the configured account deployment, self-directed Blend collateral/borrow/repay calls, policy creation and permitted vault actions. It does not cover token transfers.
@@ -37,6 +39,7 @@ npm ci --ignore-scripts
 npm test
 npm run verify
 npm run verify -- --passkey
+npm run verify -- --offline
 npm run registry
 ```
 
@@ -53,7 +56,17 @@ Registry records: [guard](https://stellar-registry-testnet.fly.dev/v1/wasms/unve
 
 If Blend has already opened a liquidation auction, the vault requests repayment and auction cancellation together. Blend must accept the resulting position's health and collateral or the whole transaction reverts. [Contract tests](contracts/policy/src/test.rs) cover both outcomes; the live position above had no active auction.
 
-**Exercise is borrower-signed, not automatic.** Blend requires the position owner's authorization. The contract reads the latest quote at exercise, not a historical minimum. During grace, both source timestamps must still be at or before expiry. A missed crossing, feed outage, closed position or late signature can leave a borrower without a payout.
+## Offline protection
+
+The [offline run](offline-evidence.json) signed before funding. The worker [repaid 1 USDC](https://stellar.expert/explorer/testnet/tx/e72fdb904d132a27eaa864a6572dd045bd6dc29c0253a4e4a25dbf2a657495c4) and [refunded a second vault](https://stellar.expert/explorer/testnet/tx/5651d5b76e47941120d4a9df3a48404eabf634250340dc2fb509d4be47b669fe) after grace. The [software passkey run](offline-passkey-evidence.json) added 1 XLM, signed and disconnected before funding. [Settlement](https://stellar.expert/explorer/testnet/tx/8ce6bcf55542ea76594b440edc53531e03162795d91c417a12123004f8198bcb) left 21 base units of debt shares. Both repayment barriers were deliberately above the market.
+
+Run `npm run e2e:offline` and `npm run e2e:passkey -- --offline` against a matching hosted deployment with the testnet roles below. These write new evidence files and submit testnet transactions. The first needs an existing borrower with USDC debt. The scripts record the signing ledger locally and compare the actual transaction authorization byte for byte. The chain confirms the authorization used, not when it was signed.
+
+Blend requires the position owner's signature. The borrower can sign at exercise or approve one exact `settle → Blend.submit` invocation ahead of time. The [hosted worker](lib/keeper.mjs) receives the signed authorization, never a wallet key. It cannot change the vault, amount or recipient. A liquidation auction needs a second approval for the batch that also clears the auction.
+
+Call `approveSettlement(vault, payout, expirationLedger)` on the connected passkey client. Once funded, `POST /api/watch` with `{index, vault, approval, auctionApproval?}` using a decimal string index. The watcher accepts active policies with at most 24 hours left including grace. It uses a Vercel Queue to check about every 30 seconds, retry errors after a minute and attempt a permissionless refund after grace. Queue retention ends ten minutes later.
+
+This is best effort. The vault reads the latest quote, not a historical minimum. During grace, both source timestamps must be at or before expiry. A missed crossing, outage, expired ledger approval or reduction of debt below the approved amount can require manual exercise or prevent a payout.
 
 ## Build and reproduce
 

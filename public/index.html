@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stabilian · Protection on Stellar</title>
+<meta name="description" content="Protect an XLM-backed Blend loan with a fully funded USDC payout on Stellar testnet.">
+<link rel="stylesheet" href="study.css">
+</head>
+<body class="mist-scroll">
+<main>
+<div class="backdrop" aria-hidden="true">
+ <div class="mist"><div class="ember"></div></div>
+ <div class="tint"></div>
+</div>
+<canvas aria-label="Black lines form a Stellar token floating above a stack of separate ledger layers." role="img"></canvas>
+<header><a href="#" class="brand"><svg viewBox="0 0 34 34" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m17 2 15 8-15 8-15-8Z M2 10v7l15 8 15-8v-7M2 17v7l15 8 15-8v-7M17 18v14m-8-18 15-8m2 7L11 5"/></svg>Stabilian</a>
+<div class="controls"><button class="motion"></button><button class="position" aria-haspopup="dialog">View position <span>↗</span></button></div></header>
+<div class="titles" aria-live="polite">
+<div id="opening"><div class="kicker">A protection market on Stellar testnet</div><h1>Keep the position.<br><i>Limit the damage.</i></h1></div>
+<div class="feature" aria-hidden="true"><div class="kicker">01 &nbsp; / &nbsp; Blend protection</div><h2>One policy. <i>One vault.</i></h2><p>You choose an XLM price trigger and pay a premium. A provider locks the full USDC payout in your policy’s vault.</p></div>
+</div>
+<button class="next" aria-label="Scroll down"><svg viewBox="0 0 20 24" width="16" height="22" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M10 3v17m-6-6 6 6 6-6"/></svg></button>
+</main>
+<dialog aria-labelledby="position-title">
+ <form method="dialog"><button aria-label="Close">×</button></form>
+ <div class="kicker">Stellar testnet · Read only</div>
+ <h2 id="position-title">Blend <i>position</i></h2>
+ <form id="lookup">
+  <label for="account">Public Stellar address</label>
+  <div><input id="account" required pattern="[GC][A-Z2-7]{55}" maxlength="56" placeholder="G… or C…" spellcheck="false" autocomplete="off"><button>Check ↗</button></div>
+ </form>
+ <div id="report" aria-live="polite"></div>
+ <footer><a href="https://github.com/Shijas786/stabilian#testnet-receipts--28-december-2026">View receipts ↗</a><button id="published">Use published borrower</button></footer>
+</dialog>
+<dialog id="funding" aria-labelledby="fund-title">
+ <form method="dialog"><button aria-label="Close">×</button></form>
+ <div class="kicker">Stellar testnet · Provider</div>
+ <h2 id="fund-title">Fund <i>a vault</i></h2>
+ <div id="offer"></div>
+ <div id="notice" aria-live="polite">Checking the policy…</div>
+ <footer><a id="inspect" target="_blank" rel="noopener">View vault ↗</a><button id="approve" hidden></button></footer>
+</dialog>
+<script src="features.js"></script>
+<script src="drawings.js"></script>
+<script type="module" src="study.js"></script>
+<script type="module" src="position.js"></script>
+</body>
+</html>

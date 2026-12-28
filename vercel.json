@@ -1,6 +1,11 @@
 {
-  "buildCommand": "npm test",
+  "buildCommand": "npm test && npm run build:web",
   "outputDirectory": "public",
-  "functions": { "api/*.js": { "maxDuration": 60 } },
-  "rewrites": [{ "source": "/", "destination": "/api/policies" }]
+  "functions": {
+    "api/keeper.js": {
+      "maxDuration": 60,
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "settlements" }]
+    },
+    "api/*.js": { "maxDuration": 60 }
+  }
 }

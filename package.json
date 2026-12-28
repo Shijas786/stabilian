@@ -10,13 +10,20 @@
     "e2e:passkey": "node scripts/passkey-e2e.mjs",
     "accounts": "node scripts/accounts.mjs",
     "deploy": "node scripts/deploy.mjs",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "build:web": "esbuild client/funding-page.mjs --bundle --minify --format=esm --outfile=public/funding.js",
+    "e2e:offline": "node scripts/offline-e2e.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
+    "@vercel/queue": "0.12.1",
     "smart-account-kit": "0.11.1"
   },
   "overrides": {
-    "axios": "1.22.0"
+    "axios": "1.22.0",
+    "minimatch": "11.0.28"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
