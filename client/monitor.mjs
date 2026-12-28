@@ -1,5 +1,5 @@
 import { $, api, button, el, explorer, link, show } from './dialog.mjs';
-import { date, short, totals } from './portfolio.mjs';
+import { date, phase, short, totals } from './portfolio.mjs';
 import { reasons, signal } from '../lib/alerts.mjs';
 
 function reportView(row, data) {
@@ -14,7 +14,7 @@ function reportView(row, data) {
   const urgent = !report?.closed && (!report || now - report.attempt > 120 ||
     ['near', 'unavailable', 'failed', 'refundFailed', 'lapsed', 'ineligible'].includes(report.code));
   box.append(el('strong', text, urgent ? 'urgent' : ''));
-  if (!report?.closed && bot && row.state.status[0] === 'Active') {
+  if (!report?.closed && bot && ['Active', 'In grace'].includes(phase(row, now))) {
     const opt = el('div');
     opt.append(link('Get private Telegram alerts ↗', `https://t.me/${bot}?start=${vault}`),
       el('small', 'Tap Start in Telegram. Use the stop command in the confirmation to unsubscribe.'));
