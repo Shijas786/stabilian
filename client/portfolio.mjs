@@ -1,3 +1,5 @@
+import { health7, pairOnly, maxMinutes } from '../lib/underwriting.mjs';
+
 export const units = 10000000n;
 export const now = () => Math.floor(Date.now() / 1000);
 export const short = value => `${value.slice(0, 5)}…${value.slice(-5)}`;
@@ -55,12 +57,15 @@ export function totals(policies, owner, provider, time = now()) {
 export function policyTerms(input, position, available) {
   const premium = amount(input.premium);
   const payout = amount(input.payout);
-  const trigger = amount(input.trigger);
-  if (!position.market || trigger >= BigInt(position.market.price)) throw Error('Set a trigger below the current protection feed.');
+  const trigger = input.health ? -amount(input.trigger) : amount(input.trigger);
+  if (input.health) {
+    if (!pairOnly(position) || -trigger <= units || -trigger > 2n * units || -trigger >= health7(position))
+      throw Error('Use only XLM collateral and USDC debt. Choose health above 1, up to 2 and below current health.');
+  } else if (!position.market || trigger >= BigInt(position.market.price)) throw Error('Set a trigger below the current protection feed.');
   if (premium >= payout || premium > BigInt(available)) throw Error('Premium must fit your balance and be less than the payout.');
   if (payout > BigInt(position.usdcDebt) || !BigInt(position.xlmCollateral)) throw Error('Payout requires enough Blend USDC debt and XLM collateral.');
   const minutes = Number(input.minutes);
-  if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1430) throw Error('Choose 10 to 1,430 minutes.');
+  if (!Number.isInteger(minutes) || minutes < 10 || minutes > maxMinutes) throw Error(`Choose 10 to ${maxMinutes} minutes.`);
   const start = Number(position.timestamp);
   return { premium, payout, trigger, deadline: start + Math.min(1800, minutes * 30), expiry: start + minutes * 60, grace: 120 };
 }

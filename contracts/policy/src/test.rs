@@ -1,5 +1,6 @@
 extern crate std;
 
+use crate::blend::{Asset, PoolConfig, Price};
 use crate::blend::{Positions, Request, Reserve, ReserveConfig, ReserveData, RATE_SCALAR};
 use crate::{PolicyContract, PolicyContractClient, PolicyError, PolicyStatus, PolicyTerms};
 use shield_types::Market;
@@ -19,6 +20,18 @@ struct MockGuard;
 
 #[contractimpl]
 impl MockGuard {
+    pub fn lastprice(env: Env, asset: Asset) -> Price {
+        let Asset::Stellar(asset) = asset else {
+            panic!()
+        };
+        Price {
+            price: env.storage().instance().get(&asset).unwrap_or(UNIT),
+            timestamp: env.ledger().timestamp(),
+        }
+    }
+    pub fn mark(env: Env, asset: Address, price: i128) {
+        env.storage().instance().set(&asset, &price);
+    }
     pub fn __constructor(env: Env, price: i128) {
         env.storage().instance().set(&0_u32, &price);
     }
@@ -40,6 +53,18 @@ struct Pool;
 
 #[contractimpl]
 impl Pool {
+    pub fn set_oracle(env: Env, oracle: Address) {
+        env.storage().instance().set(&1u32, &oracle);
+    }
+    pub fn get_config(env: Env) -> PoolConfig {
+        PoolConfig {
+            oracle: env.storage().instance().get(&1u32).unwrap(),
+            max_positions: 8,
+            bstop_rate: 0,
+            min_collateral: 0,
+            status: 0,
+        }
+    }
     pub fn start_auction(env: Env, user: Address, max_debt: i128) {
         env.storage().instance().set(&user, &max_debt);
     }
@@ -71,8 +96,8 @@ impl Pool {
                 index,
                 decimals: 7,
                 enabled: true,
-                c_factor: 0,
-                l_factor: 0,
+                c_factor: UNIT as u32,
+                l_factor: UNIT as u32,
                 max_util: 0,
                 r_base: 0,
                 r_one: 0,
@@ -144,6 +169,10 @@ struct Setup {
 }
 
 fn setup(price: i128) -> Setup {
+    setup_trigger(price, 80 * UNIT)
+}
+
+fn setup_trigger(price: i128, trigger_price: i128) -> Setup {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(1_000_000);
@@ -159,6 +188,7 @@ fn setup(price: i128) -> Setup {
     token_admin.mint(&provider, &(10_000 * UNIT));
 
     let guard = env.register(MockGuard, (price,));
+    PoolClient::new(&env, &settlement_target).set_oracle(&guard);
     let funding_deadline = env.ledger().timestamp() + HOUR;
     let expires_at = funding_deadline + 24 * HOUR;
     let terms = PolicyTerms {
@@ -170,7 +200,7 @@ fn setup(price: i128) -> Setup {
             oracle_guard: guard.clone(),
             oracle_asset: Symbol::new(&env, "XLM"),
         },
-        trigger_price: 80 * UNIT,
+        trigger_price,
         premium: 10 * UNIT,
         max_payout: 500 * UNIT,
         funding_deadline,
@@ -189,6 +219,46 @@ fn setup(price: i128) -> Setup {
         funding_deadline,
         expires_at,
     }
+}
+
+#[test]
+fn health_requires_consent_and_unchanged_exposure_and_records_both_sides() {
+    let s = setup_trigger(1, -12_000_000);
+    let pool = PoolClient::new(&s.env, &s.settlement_target);
+    let oracle = MockGuardClient::new(&s.env, &s.guard);
+    let xlm = s.policy.get().terms.market.collateral;
+    s.policy.deposit_premium();
+    assert!(s.policy.try_fund(&s.provider).is_err());
+    assert!(s
+        .policy
+        .try_fund_health(&s.provider, &11_000_000, &15_000_000)
+        .is_err());
+    s.policy.fund_health(&s.provider, &12_000_000, &15_000_000);
+    assert!(s.policy.try_settle().is_err());
+    oracle.mark(&xlm, &3_600_000);
+    pool.set_debt(&(601 * UNIT));
+    assert!(s.policy.try_settle().is_err());
+    pool.set_debt(&(600 * UNIT));
+    s.policy.settle();
+    let (before, after) = s.policy.receipt().unwrap();
+    assert_eq!(before.health, Some(12_000_000));
+    assert_eq!(after.health, Some(72_000_000));
+    assert_eq!(before.debt - after.debt, 500 * UNIT);
+}
+
+#[test]
+fn health_cannot_pay_after_expiry_or_leave_an_unsafe_loan() {
+    let s = setup_trigger(1, -12_000_000);
+    let oracle = MockGuardClient::new(&s.env, &s.guard);
+    let xlm = s.policy.get().terms.market.collateral;
+    s.policy.deposit_premium();
+    s.policy.fund_health(&s.provider, &12_000_000, &15_000_000);
+    oracle.mark(&xlm, &100_000);
+    assert!(s.policy.try_settle().is_err());
+    assert_eq!(s.token.balance(&s.policy.address), 500 * UNIT);
+    oracle.mark(&xlm, &3_600_000);
+    s.env.ledger().set_timestamp(s.expires_at + 1);
+    assert!(s.policy.try_settle().is_err());
 }
 
 #[test]

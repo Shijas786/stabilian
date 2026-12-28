@@ -49,6 +49,8 @@ pub struct Policy {
 #[contracttype]
 enum DataKey {
     Policy,
+    Baseline,
+    Receipt,
 }
 
 #[contracterror]
@@ -67,6 +69,8 @@ pub enum PolicyError {
     InvalidPosition = 10,
     InvalidRepayment = 11,
     SelfFunding = 12,
+    InvalidQuote = 13,
+    ExposureChanged = 14,
 }
 
 #[contractclient(name = "OracleGuardClient")]
@@ -124,7 +128,9 @@ impl PolicyContract {
         if terms.premium <= 0 || terms.max_payout <= terms.premium {
             return Err(PolicyError::InvalidAmount);
         }
-        if terms.trigger_price <= 0 {
+        // The existing factory forwards a signed i128. Positive = USD,
+        // negative = Blend health in seven decimals, with a distinct fund call.
+        if terms.trigger_price <= 0 && !(-20_000_000..=-10_000_001).contains(&terms.trigger_price) {
             return Err(PolicyError::InvalidTrigger);
         }
         let now = env.ledger().timestamp();
@@ -187,43 +193,91 @@ impl PolicyContract {
     }
 
     pub fn fund(env: Env, provider: Address) -> Result<(), PolicyError> {
-        let mut policy = read_policy(&env);
-        if policy.status != PolicyStatus::AwaitingFunding {
-            return Err(PolicyError::InvalidStatus);
+        if read_policy(&env).terms.trigger_price <= 0 {
+            return Err(PolicyError::InvalidTrigger);
         }
-        let now = env.ledger().timestamp();
-        if now > policy.terms.funding_deadline {
-            return Err(PolicyError::FundingClosed);
-        }
-        provider.require_auth();
-        if provider == policy.terms.borrower {
-            return Err(PolicyError::SelfFunding);
-        }
-        blend::validate_position(&env, &policy.terms)?;
-        let token = token::Client::new(&env, &policy.terms.market.payout_asset);
-        token.transfer(
-            &provider,
-            payment_address(&env, COLLATERAL),
-            &policy.terms.max_payout,
-        );
-        token.transfer(
-            &env.current_contract_address(),
-            &provider,
-            &policy.terms.premium,
-        );
-        policy.provider = Some(provider.clone());
-        policy.status = PolicyStatus::Active;
-        policy.funded_at = Some(now);
-        write_policy(&env, &policy);
-        PolicyFunded {
-            provider,
-            payout: policy.terms.max_payout,
-            premium: policy.terms.premium,
-        }
-        .publish(&env);
-        Ok(())
+        fund(env, provider)
     }
 
+    pub fn fund_health(
+        env: Env,
+        provider: Address,
+        trigger: i128,
+        minimum: i128,
+    ) -> Result<(), PolicyError> {
+        let terms = read_policy(&env).terms;
+        if trigger <= 0 || terms.trigger_price != -trigger || minimum <= trigger {
+            return Err(PolicyError::InvalidTrigger);
+        }
+        let baseline = blend::risk(&env, &terms)?;
+        if baseline.health.unwrap_or(0) < minimum {
+            return Err(PolicyError::InvalidPosition);
+        }
+        env.storage().instance().set(&DataKey::Baseline, &baseline);
+        fund(env, provider)
+    }
+
+    pub fn risk(env: Env) -> Result<blend::Risk, PolicyError> {
+        let current = blend::risk(&env, &read_policy(&env).terms)?;
+        if let Some(base) = env
+            .storage()
+            .instance()
+            .get::<_, blend::Risk>(&DataKey::Baseline)
+        {
+            if current.collateral_shares < base.collateral_shares
+                || current.debt_shares > base.debt_shares
+            {
+                return Err(PolicyError::ExposureChanged);
+            }
+        }
+        Ok(current)
+    }
+
+    pub fn receipt(env: Env) -> Option<(blend::Risk, blend::Risk)> {
+        env.storage().instance().get(&DataKey::Receipt)
+    }
+}
+
+fn fund(env: Env, provider: Address) -> Result<(), PolicyError> {
+    let mut policy = read_policy(&env);
+    if policy.status != PolicyStatus::AwaitingFunding {
+        return Err(PolicyError::InvalidStatus);
+    }
+    let now = env.ledger().timestamp();
+    if now > policy.terms.funding_deadline {
+        return Err(PolicyError::FundingClosed);
+    }
+    provider.require_auth();
+    if provider == policy.terms.borrower {
+        return Err(PolicyError::SelfFunding);
+    }
+    blend::validate_position(&env, &policy.terms)?;
+    let token = token::Client::new(&env, &policy.terms.market.payout_asset);
+    token.transfer(
+        &provider,
+        payment_address(&env, COLLATERAL),
+        &policy.terms.max_payout,
+    );
+    token.transfer(
+        &env.current_contract_address(),
+        &provider,
+        &policy.terms.premium,
+    );
+    policy.provider = Some(provider.clone());
+    policy.status = PolicyStatus::Active;
+    policy.funded_at = Some(now);
+    write_policy(&env, &policy);
+    PolicyFunded {
+        provider,
+        payout: policy.terms.max_payout,
+        premium: policy.terms.premium,
+    }
+    .publish(&env);
+    Ok(())
+}
+
+#[contractimpl]
+impl PolicyContract {
     pub fn settle(env: Env) -> Result<(), PolicyError> {
         let mut policy = read_policy(&env);
         if policy.status != PolicyStatus::Active {
@@ -239,15 +293,38 @@ impl PolicyContract {
         }
         policy.terms.borrower.require_auth();
         let market = &policy.terms.market;
-        let (price, latest) =
-            OracleGuardClient::new(&env, &market.oracle_guard).quote(&market.oracle_asset);
-        if latest > policy.terms.expires_at {
-            return Err(PolicyError::PolicyExpired);
-        }
-        if price > policy.terms.trigger_price {
-            return Err(PolicyError::BarrierNotReached);
-        }
+        let trigger = policy.terms.trigger_price;
+        let (price, before) = if trigger < 0 {
+            // A live health reading cannot attest to a past crossing during grace.
+            if now > policy.terms.expires_at {
+                return Err(PolicyError::PolicyExpired);
+            }
+            let risk = Self::risk(env.clone())?;
+            if risk.health.ok_or(PolicyError::InvalidPosition)? > -trigger {
+                return Err(PolicyError::BarrierNotReached);
+            }
+            (risk.xlm, Some(risk))
+        } else {
+            let (price, latest) =
+                OracleGuardClient::new(&env, &market.oracle_guard).quote(&market.oracle_asset);
+            if latest > policy.terms.expires_at {
+                return Err(PolicyError::PolicyExpired);
+            }
+            if price > trigger {
+                return Err(PolicyError::BarrierNotReached);
+            }
+            (price, None)
+        };
         policy.repaid = blend::repay(&env, &policy.terms)?;
+        if let Some(before) = before {
+            let after = blend::risk(&env, &policy.terms)?;
+            if after.debt >= before.debt || after.health.is_some_and(|h| h < 10_000_000) {
+                return Err(PolicyError::InvalidRepayment);
+            }
+            env.storage()
+                .instance()
+                .set(&DataKey::Receipt, &(before, after));
+        }
         let refunded = policy.terms.max_payout - policy.repaid;
         if refunded > 0 {
             token::Client::new(&env, &market.payout_asset).transfer(

@@ -33,11 +33,13 @@ test('repayment allows accrued interest but never exceeds the available USDC', (
 });
 
 test('policy review rejects invalid triggers, timers, premiums and excess payouts', () => {
-  for (const changes of [{ minutes: '0' }, { minutes: '1440' }, { trigger: '0.11' },
+  for (const changes of [{ minutes: '0' }, { minutes: '8639' }, { trigger: '0.11' },
     { payout: '5.0000001' }, { premium: '0.1000001' }, { premium: '2' }]) {
     assert.throws(() => policyTerms({ ...input, ...changes }, position, '1000000'));
   }
   assert.equal(terms.expiry, position.timestamp + 3600);
+  const long = policyTerms({ ...input, minutes: '8638' }, position, '1000000');
+  assert.equal(long.expiry + long.grace - position.timestamp, 6 * 86400);
   assert.equal(terms.deadline, position.timestamp + 1800);
 });
 

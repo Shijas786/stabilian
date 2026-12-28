@@ -9,6 +9,95 @@ const USER_LIQUIDATION: u32 = 0;
 const REPAY: u32 = 5;
 const DELETE_LIQUIDATION_AUCTION: u32 = 9;
 pub const RATE_SCALAR: i128 = 1_000_000_000_000;
+const UNIT: i128 = 10_000_000;
+
+#[contracttype]
+pub struct PoolConfig {
+    pub bstop_rate: u32,
+    pub max_positions: u32,
+    pub min_collateral: i128,
+    pub oracle: Address,
+    pub status: u32,
+}
+
+#[contracttype]
+pub enum Asset {
+    Stellar(Address),
+    Other(Symbol),
+}
+
+#[contracttype]
+pub struct Price {
+    pub price: i128,
+    pub timestamp: u64,
+}
+
+#[contractclient(name = "Prices")]
+#[allow(dead_code)]
+trait Oracle {
+    fn lastprice(env: Env, asset: Asset) -> Option<Price>;
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct Risk {
+    pub collateral_shares: i128,
+    pub debt_shares: i128,
+    pub debt: i128,
+    pub health: Option<i128>,
+    pub xlm: i128,
+    pub timestamp: u64,
+}
+
+fn ceil(n: i128, d: i128) -> i128 {
+    (n + d - 1) / d
+}
+
+// Restrict health policies to a single collateral and debt pair. A borrower
+// cannot add liabilities or withdraw collateral to manufacture a crossing.
+pub fn risk(env: &Env, terms: &PolicyTerms) -> Result<Risk, PolicyError> {
+    let market = &terms.market;
+    let pool = PoolClient::new(env, &market.pool);
+    let positions = pool.get_positions(&terms.borrower);
+    let c = pool.get_reserve(&market.collateral);
+    let d = pool.get_reserve(&market.payout_asset);
+    let b = positions.collateral.get(c.config.index).unwrap_or(0);
+    let shares = positions.liabilities.get(d.config.index).unwrap_or(0);
+    if b <= 0
+        || positions.collateral.len() != 1
+        || positions.liabilities.len() != u32::from(shares > 0)
+        || d.config.l_factor == 0
+    {
+        return Err(PolicyError::InvalidPosition);
+    }
+    let oracle = Prices::new(env, &pool.get_config().oracle);
+    let quote = |asset: &Address| {
+        let p = oracle
+            .lastprice(&Asset::Stellar(asset.clone()))
+            .ok_or(PolicyError::InvalidQuote)?;
+        let now = env.ledger().timestamp();
+        if p.price <= 0 || p.timestamp > now || now - p.timestamp > 86_400 {
+            return Err(PolicyError::InvalidQuote);
+        }
+        Ok(p)
+    };
+    let xlm = quote(&market.collateral)?;
+    let usd = quote(&market.payout_asset)?;
+    let supplied = b * c.data.b_rate / RATE_SCALAR;
+    let effective = supplied * i128::from(c.config.c_factor) / UNIT;
+    let debt = ceil(shares * d.data.d_rate, RATE_SCALAR);
+    let adjusted = ceil(debt * UNIT, i128::from(d.config.l_factor));
+    let collateral = effective * xlm.price / c.scalar;
+    let liabilities = ceil(adjusted * usd.price, d.scalar);
+    Ok(Risk {
+        collateral_shares: b,
+        debt_shares: shares,
+        debt,
+        health: (liabilities > 0).then(|| collateral * UNIT / liabilities),
+        xlm: xlm.price,
+        timestamp: xlm.timestamp.min(usd.timestamp),
+    })
+}
 
 #[contracttype]
 #[derive(Clone)]
@@ -68,6 +157,7 @@ pub struct Reserve {
 #[contractclient(name = "PoolClient")]
 #[allow(dead_code)]
 pub trait Pool {
+    fn get_config(env: Env) -> PoolConfig;
     fn get_auction(env: Env, auction_type: u32, user: Address) -> Val;
     fn get_reserve(env: Env, asset: Address) -> Reserve;
     fn get_positions(env: Env, address: Address) -> Positions;

@@ -1,4 +1,5 @@
-import { Address } from '@stellar/stellar-sdk';
+import { fundingArgs, healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { number } from './portfolio.mjs';
 import { passkeys } from './passkeys.mjs';
 import { fundingLink } from '../public/funding-link.js';
 
@@ -24,14 +25,16 @@ async function review() {
   if (quote.vault !== vault || quote.index !== index || quote.network !== 'testnet' ||
       quote.provider !== (provider ?? null)) throw new Error();
   const terms = quote.terms;
+  const health = BigInt(terms.trigger_price) < 0n;
   const rows = [
     ['Policy', `#${index} · ${quote.status}`],
     ['Borrower', terms.borrower],
     ['Lock USDC', amount(terms.max_payout)],
     ['Receive USDC', amount(terms.premium)],
     ['Maximum loss · USDC', amount(quote.maximumLoss)],
-    ['Trigger · XLM/USD', amount(terms.trigger_price)],
-    ['Guard · XLM/USD', quote.market ? amount(quote.market) : 'Unavailable'],
+    ['Trigger', triggerLabel(terms.trigger_price)],
+    health ? ['Blend health', number(quote.market)] : ['Guard · XLM/USD', quote.market ? amount(quote.market) : 'Unavailable'],
+    ...riskRows(quote.plan, terms.premium, terms.max_payout),
     ['Fund by', date(terms.funding_deadline)],
     ['Expiry', date(terms.expires_at)],
     ['Unlock after', date(BigInt(terms.expires_at) + BigInt(terms.expiry_grace_period))],
@@ -54,8 +57,9 @@ async function review() {
   else {
     button.hidden = false;
     button.textContent = provider ? 'Sign funding ↗' : 'Connect passkey ↗';
-    notice.textContent = 'If the trigger is reached, the entire amount you lock can go to Blend.';
-    return JSON.stringify(terms);
+    notice.textContent = `All locked USDC can go to Blend. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`;
+    return { key: JSON.stringify([terms, quote.plan?.meetsTarget, quote.plan?.suggested]),
+      trigger: terms.trigger_price, minimum: quote.plan?.minimum };
   }
 }
 
@@ -69,8 +73,12 @@ button.onclick = async () => {
       reviewed = await review();
     } else {
       const current = await review();
-      if (!current || current !== reviewed) return;
-      const receipt = await wallet.invoke(vault, 'fund', new Address(provider).toScVal());
+      if (!current || current.key !== reviewed?.key) {
+        reviewed = current;
+        if (current) notice.textContent = 'Risk changed. Review the updated terms before signing.';
+        return;
+      }
+      const receipt = await wallet.invoke(vault, ...fundingArgs(provider, reviewed.trigger, reviewed.minimum));
       button.hidden = true;
       notice.textContent = 'Vault funded.';
       inspect.href = `${explorer}/tx/${receipt.hash}`;

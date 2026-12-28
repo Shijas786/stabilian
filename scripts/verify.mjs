@@ -7,6 +7,7 @@ import evidence from '../evidence.json' with { type: 'json' };
 import { balance, server, view } from './stellar.mjs';
 import { checkApproval } from '../lib/keeper.mjs';
 import { registeredVault } from '../lib/vault.mjs';
+import crash from '../crash-evidence.json' with { type: 'json' };
 
 const { uploads, deployments } = deployment;
 assert.equal(evidence.factory, deployments.factory.address);
@@ -39,6 +40,26 @@ async function receipt(hash, ledger) {
   return tx;
 }
 
+if (deployment.policyUpgrade) {
+  await receipt(deployment.policyUpgrade.hash, deployment.policyUpgrade.ledger);
+}
+if (process.argv.includes('--crash')) {
+  const tx = crash.transactions;
+  assert.notEqual(tx.pool.value, deployment.pool);
+  const instance = await server.getContractInstance(tx.pool.value);
+  assert.equal(instance.executable.wasmHash.toXdr('hex'), crash.poolHash);
+  assert.equal((await server.getContractInstance(deployment.pool)).executable.wasmHash.toXdr('hex'), crash.poolHash);
+  const saved = await view(tx.create.value, 'receipt');
+  assert.deepEqual(JSON.parse(JSON.stringify(saved, (_, v) => typeof v === 'bigint' ? String(v) : v)), crash.receipt);
+  assert.equal(saved[0].debt - saved[1].debt, 100000000n);
+  assert.ok(saved[0].health < 10000000n && saved[1].health > 10000000n);
+  assert.equal(saved[0].collateral_shares, saved[1].collateral_shares);
+  assert.ok(tx.protectedAuction.ledger < tx.rescue.ledger && tx.controlAuction.ledger < tx.liquidation.ledger);
+  assert.ok(BigInt(crash.final.control.xlmCollateral) < BigInt(crash.initial.control.xlmCollateral));
+  for (const { hash, ledger } of Object.values(tx)) await receipt(hash, ledger);
+  console.log('Verified isolated Blend pool, transactions and repayment receipt');
+}
+
 for (const [name, { hash, ledger }] of [uploads, deployments, evidence.transactions].flatMap(Object.entries)) {
   await receipt(hash, ledger);
   console.log(name, `https://stellar.expert/explorer/testnet/tx/${hash}`);
@@ -69,19 +90,23 @@ assert.equal(
   BigInt(evidence.expiring.providerAfter) - BigInt(evidence.expiring.providerFunded),
   BigInt(evidence.expiring.terms.payout),
 );
-for (const [flag, path] of [['--passkey', 'passkey-evidence.json'], ['--offline', 'offline-passkey-evidence.json']]) {
+for (const [flag, path] of [['--passkey', 'passkey-evidence.json'], ['--offline', 'offline-passkey-evidence.json'],
+  ['--extended', 'extended-passkey-evidence.json']]) {
   if (!process.argv.includes(flag)) continue;
   const record = JSON.parse(readFileSync(path, 'utf8'));
   assert.equal(record.factory, evidence.factory);
-  const state = flag === '--offline' ? await registeredVault(record.index, record.vault) : await view(record.vault, 'get');
+  const offline = flag !== '--passkey';
+  const state = offline ? await registeredVault(record.index, record.vault) : await view(record.vault, 'get');
+  if (flag === '--extended') assert.ok(state.terms.expires_at - state.created_at > 5n * 86400n);
   for (const [step, hash] of Object.entries(record.transactions)) {
     const tx = await receipt(hash);
     if (!['transfer', 'fund'].includes(step)) assert.ok(tx.fee_bump_transaction, step);
-    if (flag === '--offline' && step === 'fund') assert.ok(record.approvedAt < tx.ledger);
-    if (flag === '--offline' && step === 'settle') {
+    if (offline && step === 'fund') assert.ok(record.approvedAt < tx.ledger);
+    if (offline && step === 'settle') {
       const envelope = TransactionBuilder.fromXDR(tx.envelope_xdr, Networks.TESTNET);
       const op = envelope.innerTransaction.operations[0];
-      await checkApproval(op.auth[0].toXdr('base64'), record.vault, state.terms, tx.ledger - 1);
+      const expiration = await checkApproval(op.auth[0].toXdr('base64'), record.vault, state.terms, tx.ledger - 1);
+      if (record.expiration) assert.equal(expiration, record.expiration);
     }
     console.log(step, `https://stellar.expert/explorer/testnet/tx/${hash}`);
   }
@@ -90,15 +115,22 @@ for (const [flag, path] of [['--passkey', 'passkey-evidence.json'], ['--offline'
   assert.ok(BigInt(record.before) > BigInt(record.after));
   assert.equal(await balance(record.vault), 0n);
 }
-if (process.argv.includes('--offline')) {
-  const record = JSON.parse(readFileSync('offline-evidence.json', 'utf8'));
-  for (const row of [record.repayment, record.refund]) {
+for (const [flag, path] of [['--offline', 'offline-evidence.json'], ['--health', 'health-evidence.json']]) {
+  if (!process.argv.includes(flag)) continue;
+  const record = JSON.parse(readFileSync(path, 'utf8'));
+  for (const row of flag === '--health' ? [record.refund] : [record.repayment, record.refund]) {
     const triggered = row === record.repayment;
     for (const { hash, ledger } of [row.create, row.deposit, row.fund]) {
       await receipt(hash, ledger);
     }
     assert.ok(row.approvedAt < row.fund.ledger && row.fund.ledger < row.result.ledger);
     const state = await registeredVault(row.index, row.vault);
+    if (flag === '--health') {
+      assert.ok(state.terms.trigger_price < 0n);
+      const funding = await receipt(row.fund.hash, row.fund.ledger);
+      const op = TransactionBuilder.fromXDR(funding.envelope_xdr, Networks.TESTNET).operations[0];
+      assert.equal(op.func.invokeContract.functionName.toString(), 'fund_health');
+    }
     assert.equal(state.status[0], triggered ? 'Triggered' : 'Expired');
     assert.equal(state.terms.borrower, record.owner);
     assert.equal(state.provider, record.provider);

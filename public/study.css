@@ -8,7 +8,7 @@ body{background:var(--page);color:var(--ink);font:15px/1.5 Geist,sans-serif;marg
 main{position:fixed;inset:0;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 48% 39%,#fffefa 0,#f8f6ef 68%,#f2efe7)}
 main:after{content:"";position:absolute;inset:0;pointer-events:none;background-image:var(--grain);opacity:.065;mix-blend-mode:multiply}
 canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:multiply;z-index:-1}
-header,.brand,.controls,.position,.foot,.next,.motion{display:flex;align-items:center}
+header,.brand,.controls,.position,.foot,.next{display:flex;align-items:center}
 header,.foot{position:absolute;left:var(--p);right:var(--p);justify-content:space-between;z-index:2}
 header{height:9vh;min-height:68px;top:0}
 a,button{color:inherit;font:inherit;text-decoration:none;min-height:44px}
@@ -16,7 +16,6 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--mark);outline-offse
 button{border:none;background:none;padding:0;cursor:pointer}
 .brand{font-weight:590;font-size:20px;gap:11px;letter-spacing:-.05em}.brand svg{color:var(--mark)}
 .controls{gap:30px;font-size:14px}.position{border-bottom:1px solid #726d61;gap:16px;letter-spacing:-.015em}.position span{font-size:20px;font-weight:350}
-.motion{font-size:12px;color:#55554c;gap:7px}.motion:before{content:"";width:3px;height:9px;border-inline:2px solid currentColor}.still .motion:before{width:0;height:0;border:0;border-left:7px solid currentColor;border-block:5px solid transparent}
 .titles{position:absolute;top:14%;width:100%;text-align:center;pointer-events:none}
 .titles>div{position:absolute;inset:0 0 auto;padding:0 20px}
 .feature{visibility:hidden}
@@ -33,11 +32,10 @@ a:hover,button:hover{color:var(--mark)}
 .mist-scroll{--ink:#0e1c1d;--mark:#101010;--page:#e9edec;--rule:#0e1c1d42}
 .mist-scroll main{background:var(--page)}
 .mist-scroll main:after{content:none}
-.mist-scroll .motion,.mist-scroll p{color:inherit}
+.mist-scroll p{color:inherit}
 .mist-scroll .position{border-color:currentColor}
 .mist-scroll .titles>div[aria-hidden=true]{visibility:hidden}
 .mist-scroll .feature[aria-hidden=false]{visibility:visible}
-.mist-scroll .motion{font-size:0;justify-content:center;width:44px}
 .mist-scroll .next{bottom:1.8vh;width:44px;justify-content:center}
 .backdrop{position:absolute;inset:0;z-index:-2;background:var(--page);pointer-events:none}
 .mist{position:absolute;inset:-18%;background:url(mist.jpg) center/cover no-repeat}
@@ -46,10 +44,10 @@ a:hover,button:hover{color:var(--mark)}
 .backdrop:after{content:"";position:absolute;inset:0;background:url(grain.png) 0 0/256px 256px;opacity:.5}
 @media(max-width:860px){.mist{inset:-30%}}
 @media(max-width:700px){
-:root{--p:5vw}.brand{font-size:16px;gap:7px}.brand svg{width:25px;height:26px}.controls{gap:13px}.motion{font-size:11px}.position{font-size:13px;gap:6px}.position span{font-size:16px}
+:root{--p:5vw}.brand{font-size:16px;gap:7px}.brand svg{width:25px;height:26px}.controls{gap:13px}.position{font-size:13px;gap:6px}.position span{font-size:16px}
 .kicker,.micro,.next{font-size:10px}.titles{top:15%}h1{font-size:min(10.9vw,7.5vh);margin-top:21px}h2{font-size:8.15vw}p{max-width:34ch;font-size:15px}.progress{width:56px}
 }
-@media(max-width:450px){.motion{font-size:0;min-width:32px;justify-content:center}.controls{gap:5px}.position{font-size:12px}.position span{font-size:15px}.brand{font-size:15px}.micro{font-size:9px;letter-spacing:.04em}.progress{width:39px}.next{font-size:10px;letter-spacing:.06em}.kicker{font-size:9px}}
+@media(max-width:450px){.controls{gap:5px}.position{font-size:12px}.position span{font-size:15px}.brand{font-size:15px}.micro{font-size:9px;letter-spacing:.04em}.progress{width:39px}.next{font-size:10px;letter-spacing:.06em}.kicker{font-size:9px}}
 @media(max-height:620px){header{min-height:50px}.foot{min-height:45px}.titles{top:13%}h1,h2{font-size:8.5vh;margin-top:1vh}p{font-size:13px;margin:6px auto 0}.kicker{font-size:9px}}
 
 @media(min-width:960px){.titles{top:11.8%}h1{font-size:min(6.7vw,8.65vh)}h2{font-size:min(5.6vw,7.2vh)}p{max-width:54ch}}
@@ -59,7 +57,6 @@ a:hover,button:hover{color:var(--mark)}
  .kicker{letter-spacing:.09em}
  .feature h2{font-size:min(8.15vw,6vh)}
  .feature p{max-width:38ch}
- .motion{min-width:44px}
 }
 @media(max-width:380px){.micro{font-size:8px}.brand{gap:4px}.controls{gap:2px}}
 @media(max-height:530px) and (orientation:landscape){

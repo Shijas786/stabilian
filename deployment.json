@@ -14,9 +14,9 @@
       "wasmHash": "c8fad4a91a41a64c5f38a64c2bd9c89a78c896aa8ef60f4c7a6662436fa2f937"
     },
     "policy": {
-      "hash": "a949cd66d14573b0c38eb60ce481f388d19665d8ebc5089c72cd913b4bd88a2e",
-      "ledger": 6483852,
-      "wasmHash": "2d919b808168bc582abc091be3cda71e30ff872acfd3c1d969a5c0ca67dd145b"
+      "hash": "f440f080d7bbbd81025ef1d3030b556d9445ba85afae5502ea3c01c78176ff59",
+      "ledger": 6486489,
+      "wasmHash": "0a71f0d4b7de86aa46d1f85b792339683d504107a52217ade8755762d65c924b"
     },
     "factory": {
       "hash": "416cd382c5e13b4d9ad8dbd38d4ee74fedabf683c3ce04078a50511312005032",
@@ -39,6 +39,15 @@
       "hash": "bec39748f807ad67b6c3bdbd7bbea1c921ddce34ba31051edef5c73d37b7f88f",
       "ledger": 6483855,
       "address": "CDYVXWC4XLMBR65WDZ2TJCXIMNMXHHLNMEL7FRMH7OCNQTEHM5HLCOKR"
+    }
+  },
+  "policyUpgrade": {
+    "hash": "d2c93100220bca90a93790cc526469907aee6d1c8b43d7fa12c0674906537b7e",
+    "ledger": 6486561,
+    "previous": {
+      "hash": "a949cd66d14573b0c38eb60ce481f388d19665d8ebc5089c72cd913b4bd88a2e",
+      "ledger": 6483852,
+      "wasmHash": "2d919b808168bc582abc091be3cda71e30ff872acfd3c1d969a5c0ca67dd145b"
     }
   }
 }

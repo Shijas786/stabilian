@@ -1,4 +1,6 @@
-import { Address, Contract, rpc } from '@stellar/stellar-sdk';
+import { Contract, rpc } from '@stellar/stellar-sdk';
+import { fundingArgs, healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { watchWindow } from '../lib/underwriting.mjs';
 import { rpcUrl } from './config.mjs';
 import { $, api, button, close, details, el, explorer, link, run, show } from './dialog.mjs';
 import { date, number, phase, price, short, totals } from './portfolio.mjs';
@@ -44,7 +46,7 @@ function offline(row, context, auction) {
   const payout = BigInt(terms.max_payout);
   show('Approve offline repayment', details([
     ['Vault', vault], ['Borrower', signer], ['To Blend · USDC', number(payout)],
-    ['Trigger ≤ USD', price(terms.trigger_price)], ['Expires', date(terms.expires_at)],
+    ['Trigger', triggerLabel(terms.trigger_price)], ['Expires', date(terms.expires_at)],
     ['Auction approval', auction ? 'Separate signature' : 'No'],
   ]), el('p', 'One settlement, only for this vault and amount. No permission to borrow or withdraw. The worker can submit while you are offline. Monitoring is best effort; a change in debt can invalidate repayment.'),
   el('p', auction ? 'A second approval allows closing a liquidation auction only in the same repayment.' :
@@ -52,8 +54,8 @@ function offline(row, context, auction) {
   button(auction ? 'Sign both approvals' : 'Sign approval', () => run('Confirm the repayment with your passkey…', async () => {
     const current = await quote(row, signer);
     const remaining = +terms.expires_at + +terms.expiry_grace_period - +current.timestamp;
-    if (remaining <= 0 || remaining > 86400) throw Error('Monitoring requires at most 24 hours left including grace.');
-    const expiration = current.ledger + Math.min(86400, remaining + 120);
+    if (remaining <= 0 || remaining > watchWindow) throw Error('Monitoring requires at most six days left including grace.');
+    const expiration = current.ledger + remaining + 120;
     const approval = await wallet.approveSettlement(vault, payout, expiration);
     const auctionApproval = auction ? await wallet.approveSettlement(vault, payout, expiration, true) : undefined;
     const receipt = await api('watch', { index, vault, approval, auctionApproval });
@@ -74,11 +76,13 @@ function inspect(row, context) {
   run('Checking vault and current eligibility…', async () => {
     const q = await quote(row, signer);
     const status = phase(row, +q.timestamp);
+    const health = BigInt(terms.trigger_price) < 0n;
     const values = [
       ['Status', status], ['Borrower', terms.borrower], ['Provider', provider ?? 'Unmatched'],
       ['Payout limit · USDC', number(terms.max_payout)], ['Premium · USDC', number(terms.premium)],
-      ['Max loss · USDC', number(q.maximumLoss)], ['Trigger ≤ USD', price(terms.trigger_price)],
-      ['Guard price', price(q.market)], ['Latest feed update', q.quoteTime ? date(q.quoteTime) : 'Unavailable'],
+      ['Max loss · USDC', number(q.maximumLoss)], ['Trigger', triggerLabel(terms.trigger_price)],
+      health ? ['Eligible Blend health', number(q.market)] : ['Guard price', price(q.market)],
+      ['Latest feed update', q.quoteTime ? date(q.quoteTime) : 'Unavailable'],
       ['Fund by', date(terms.funding_deadline)],
       ['Expiry', date(terms.expires_at)], ['Unlock after', date(unlock)],
       ['Repaid · USDC', number(repaid)],
@@ -95,17 +99,25 @@ function inspect(row, context) {
       if (when) progress.append(el('li', `${name} · ${date(when)}`));
     }
     const actions = [];
+    if (health) actions.push(el('p', healthNotice));
+    if (q.receipt) {
+      values.push(['Debt · USDC', q.receipt.map(r => number(r.debt)).join(' → ')],
+        ['Health', q.receipt.map(r => r.health == null ? 'Debt free' : number(r.health)).join(' → ')]);
+    }
     if (!signer && ['Open', 'Active', 'Refundable', 'Deposit due', 'Unlockable', 'In grace'].includes(status)) {
       actions.push(button('Connect passkey', context.account, 'primary'));
     }
     if (status === 'Open') {
+      values.push(...riskRows(q.plan, terms.premium, terms.max_payout));
       if (signer && !owner) {
         values.push(['Available USDC', number(q.available)], ['Balance committed', q.utilizationBps == null ? '—' : `${+q.utilizationBps / 100}%`]);
         if (q.canFund) actions.push(button('Review funding', () => review('Fund this vault', [['Vault', vault], ...values],
-          'You lock the full payout and receive the premium now. A trigger can spend your entire deposit on the borrower’s debt.',
+          `You can lose the full deposit minus premium. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`,
           async wallet => {
-            if (!(await quote(row, signer)).canFund) throw Error('Funding eligibility changed. Refresh and try again.');
-            return wallet.invoke(vault, 'fund', new Address(signer).toScVal());
+            const fresh = await quote(row, signer);
+            if (!fresh.canFund || fresh.plan.meetsTarget !== q.plan.meetsTarget ||
+                fresh.plan.suggested !== q.plan.suggested) throw Error('Risk changed. Refresh and review again.');
+            return wallet.invoke(vault, ...fundingArgs(signer, terms.trigger_price, q.plan.minimum));
           }), 'primary'));
         else actions.push(el('p', q.triggered ? 'Trigger already met. Funding paused.' : 'Funding unavailable. Check balance, borrower eligibility and price availability.'));
       }
@@ -121,13 +133,13 @@ function inspect(row, context) {
     if (owner && status === 'Refundable') actions.push(action('Reclaim premium', 'cancel_unfunded',
       'The funding period ended. Return this premium to your account.'));
     if (owner && ['Active', 'In grace'].includes(status)) {
-      if (q.triggered && +q.quoteTime <= +terms.expires_at) actions.push(action('Repay from vault', 'settle',
-        'Send up to the payout limit directly to Blend. Only a valid price at or before expiry qualifies.'));
-      else actions.push(el('p', 'Manual repayment needs a valid guard price at or below the trigger.'));
+      if (q.triggered && +q.quoteTime <= +terms.expires_at && (!health || status === 'Active'))
+        actions.push(action('Repay from vault', 'settle', 'Send up to the payout limit directly to Blend.'));
+      else actions.push(el('p', 'Manual repayment requires an eligible reading at or below the trigger.'));
       let submitted;
       try { submitted = localStorage.getItem(`stabilian.watch.${vault}`); } catch {}
       if (submitted) actions.push(el('p', `Offline approval submitted on this device through ledger ${submitted}.`));
-      if (status === 'Active' && unlock - +q.timestamp <= 86400) {
+      if (status === 'Active' && unlock - +q.timestamp <= watchWindow) {
         actions.push(button('Enable offline repayment', () => offline(row, context, false)),
           button('Include auction closure', () => offline(row, context, true)));
       }
@@ -151,7 +163,7 @@ export function renderVaults(context) {
     const status = phase(row, time);
     for (const [name, value] of [[`#${row.index} · ${short(row.address)}`, status],
       ['Limit · USDC', number(terms.max_payout)], ['Premium · USDC', number(terms.premium)],
-      ['Trigger', price(terms.trigger_price)]]) {
+      ['Trigger', triggerLabel(terms.trigger_price)]]) {
       const cell = el('div');
       const label = el('b', value);
       if (!item.childElementCount) {
