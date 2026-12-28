@@ -49,11 +49,11 @@ async function create(label, trigger, duration) {
     max_payout: i128(unit), trigger_price: i128(trigger), funding_deadline: u64(now + 90),
     expires_at: u64(now + duration), expiry_grace_period: u64(10),
   });
-  const create = await invoke(borrower, factory.address, 'create_policy', bytes(randomBytes(32)), terms);
+  const create = await invoke(borrower, factory, 'create_policy', bytes(randomBytes(32)), terms);
   const vault = create.value;
   const row = record[label] = { vault, trigger, create, expiresAt: now + duration };
-  row.index = String(await view(factory.address, 'policy_count'));
-  assert.equal(await view(factory.address, 'policy_at', u64(row.index)), vault);
+  row.index = String(await view(factory, 'policy_count'));
+  assert.equal(await view(factory, 'policy_at', u64(row.index)), vault);
   row.deposit = await invoke(borrower, vault, 'deposit_premium');
   row.approvedAt = (await server.getLatestLedger()).sequence;
   row.expiration = row.approvedAt + duration + 60;
