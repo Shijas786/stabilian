@@ -61,6 +61,18 @@
   <div id="available"></div>
   <div id="actions"></div>
  </section>
+ <section class="panel" id="guide" hidden>
+  <div class="glass">
+   <div class="row"><div><h2 id="guideTitle"></h2><p id="guideText"></p></div><button id="next" class="primary"></button></div>
+   <ol id="steps" aria-label="First loan progress"></ol>
+  </div>
+ </section>
+ <section class="panel" id="monitor" hidden>
+  <h2>Worker &amp; alerts</h2>
+  <p>Offline repayment is best effort. Checks target 30 seconds and can miss a price drop.</p>
+  <div id="reports"></div>
+  <small id="emptyReports">No recent monitoring history for this account. Enable offline repayment on a funded policy to start checks. Older alerts are in policy details.</small>
+ </section>
  <section class="panel" id="proof">
   <div class="row"><h2>Two loans, one price drop</h2><button id="compare">Compare receipts ↗</button></div>
   <p>Controlled Blend pool · Stellar testnet. Both loans entered auction. One kept all its XLM.</p>
