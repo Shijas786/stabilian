@@ -80,9 +80,13 @@ export async function run(message, operation) {
 }
 
 export async function api(path, payload) {
-  const response = await fetch(`/api/${path}`, payload ? {
+  let response = await fetch(`/api/${path}`, payload ? {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
   } : { cache: 'no-store' });
+  if (!payload && response.status === 502) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    response = await fetch(`/api/${path}`, { cache: 'no-store' });
+  }
   if (response.status === 429) throw Error('Too many requests. Wait a minute before retrying.');
   const data = await response.json();
   if (!response.ok) throw Error(data.error ?? 'Could not read Stellar. Refresh and try again.');

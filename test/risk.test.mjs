@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { portfolio, protectionPlan } from '../lib/risk.mjs';
+import { portfolio, protectionPlan, snapshotPlan } from '../lib/plan.mjs';
 import { unit, xlm, usdc } from '../scripts/stellar.mjs';
 import { fundingQuote } from '../api/funding.js';
 import { rebalance } from '../client/position.mjs';
@@ -55,6 +55,19 @@ test('does not recommend USDC repayment when other debts alone exceed the target
   assert.equal(plan([loan]), null);
   assert.equal(plan([collateral, loan]).addXlm, 0n);
   assert.equal(plan([collateral, loan, row('other', 0n, 100n * unit)]).repayUsdc, null);
+});
+
+test('slider matches the live planner across drops, other reserves and share rounding', () => {
+  for (const rows of [[collateral, loan], [collateral, loan, row('other', unit, unit)], [collateral], []]) {
+    const data = JSON.stringify({ ...risk(...rows), timestamp: 100 },
+      (_, v) => typeof v === 'bigint' ? String(v) : v);
+    const snapshot = JSON.parse(data);
+    for (const dropBps of [0n, 4500n, 9000n, 9900n, 0n]) {
+      const options = { dropBps, targetBps: 15000n, payout: 2n * unit };
+      assert.deepEqual(snapshotPlan(snapshot, options), protectionPlan(rows, 7, 100n, options));
+    }
+    assert.equal(JSON.stringify(snapshot), data);
+  }
 });
 
 test('offers only direct self-repayment or collateral top-up', () => {
