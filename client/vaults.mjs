@@ -1,5 +1,5 @@
 import { Contract, rpc } from '@stellar/stellar-sdk';
-import { fundingArgs, healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from './offer.mjs';
 import { watchWindow } from '../lib/underwriting.mjs';
 import { rpcUrl } from './config.mjs';
 import { $, api, button, close, details, el, explorer, link, run, show } from './dialog.mjs';
@@ -115,9 +115,8 @@ function inspect(row, context) {
           `You can lose the full deposit minus premium. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`,
           async wallet => {
             const fresh = await quote(row, signer);
-            if (!fresh.canFund || fresh.plan?.meetsTarget !== q.plan?.meetsTarget ||
-                fresh.plan?.suggested !== q.plan?.suggested) throw Error('Risk changed. Refresh and review again.');
-            return wallet.invoke(vault, ...fundingArgs(signer, terms.trigger_price, q.plan?.minimum));
+            if (!fresh.canFund || fundingKey(fresh) !== fundingKey(q)) throw Error('Risk changed. Refresh and review again.');
+            return wallet.invoke(vault, ...fundingArgs(signer, terms.trigger_price, fresh.plan?.minimum));
           }), 'primary'));
         else actions.push(el('p', q.triggered ? 'Trigger already met. Funding paused.' : 'Funding unavailable. Check balance, borrower eligibility and price availability.'));
       }
