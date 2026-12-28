@@ -90,6 +90,26 @@ test('only private chat owners can subscribe themselves and stop their own alert
   assert.deepEqual(stored.chats, [2]);
 });
 
+test('bot commands accept the username suffix and bare stop clears every vault', async () => {
+  let stored = { index: '1', report: observe(null, { code: 'near' }, Math.floor(Date.now()/1000)), chats: [1] };
+  let last;
+  const vaultB = 'CBSXYYK32CRQJIRX5DT5MXKXQJABJDEDG5LDKPPLMFWWMN3GQHKHLHODDZ';
+  const writes = [];
+  const scan = async function* () {
+    yield { pathname: `watches/${pool}.json` };
+    yield { pathname: `watches/${vaultB}.json` };
+  };
+  const run = (text, id) => command({
+    message: { text, chat: { id, type: 'private' }, from: { id } },
+  }, async (key, change) => { writes.push(key); stored = change(stored) ?? stored; },
+     (_, text) => { last = text; }, () => true, scan);
+  await run(`/start@StabilianWatchBot ${pool}`, 1);
+  assert.match(last, /Alerts on|Within 5%/);
+  await run('/stop', 1);
+  assert.equal(writes.length, 2);
+  assert.match(last, /Alerts off/);
+});
+
 test('alerts stay under the Telegram broadcast rate and reach every subscriber', async () => {
   const saved = { ...process.env };
   Object.assign(process.env, { TELEGRAM_BOT_TOKEN: 'test', TELEGRAM_USERNAME: 'StabilianTestBot' });
