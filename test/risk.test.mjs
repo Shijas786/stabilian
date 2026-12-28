@@ -68,18 +68,21 @@ test('offers only direct self-repayment or collateral top-up', () => {
   assert.throws(() => rebalance(wallet, xlm, 'borrow', '7'));
 });
 
-test('provider exposure rounds up, flags immediate payout and excludes ineligible providers', () => {
+test('provider exposure rounds up, flags immediate payout and excludes ineligible providers', async () => {
   const policy = { status: ['AwaitingFunding'], terms: { max_payout: 10n, premium: 1n,
     funding_deadline: 42n, trigger_price: 5n, borrower: 'A' } };
-  const quote = fundingQuote(policy, 40n, 5n, 'B', 30n);
+  const quote = await fundingQuote(policy, 40n, 5n, 'B', 30n);
   assert.equal(quote.maximumLoss, 9n);
   assert.equal(quote.utilizationBps, 3334n);
   assert.equal(quote.premiumBps, 1000n);
   assert.equal(quote.triggered, true);
   assert.equal(quote.canFund, false);
-  assert.equal(fundingQuote(policy, 40n, 6n, 'B', 30n).canFund, true);
+  const valid = await fundingQuote(policy, 40n, 6n, 'B', 30n, async () => null);
+  assert.equal(valid.canFund, true);
+  const repaid = await fundingQuote(policy, 40n, 6n, 'B', 30n, async () => { throw new Error('InvalidPosition'); });
+  assert.equal(repaid.canFund, false);
   for (const args of [[43n, 6n, 'B', 30n], [40n, null, 'B', 30n],
     [40n, 6n, 'B', 9n], [40n, 6n, 'A', 30n]]) {
-    assert.equal(fundingQuote(policy, ...args).canFund, false);
+    assert.equal((await fundingQuote(policy, ...args)).canFund, false);
   }
 });

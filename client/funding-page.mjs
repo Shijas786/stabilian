@@ -50,7 +50,7 @@ async function review() {
   if (!quote.open) notice.textContent = 'This vault is not open for funding.';
   else if (quote.triggered === null) notice.textContent = 'Wait for a valid oracle price.';
   else if (quote.triggered) notice.textContent = 'The trigger is already met. Funding is paused here.';
-  else if (provider && !quote.canFund) notice.textContent = 'Check your USDC balance and use a different account from the borrower.';
+  else if (provider && !quote.canFund) notice.textContent = 'Funding unavailable. Check your balance, the borrower’s position and that you are using separate accounts.';
   else {
     button.hidden = false;
     button.textContent = provider ? 'Sign funding ↗' : 'Connect passkey ↗';
