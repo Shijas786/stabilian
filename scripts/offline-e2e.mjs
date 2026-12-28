@@ -35,13 +35,13 @@ const watch = new URL('/api/watch', process.env.SHIELD_ORIGIN ?? 'https://stabil
 if ((await shares()) === 0n) {
   const collateralAmount = selectedMarket.collateralSymbol === 'wETH' ? 500_000n : 1000n * unit;
   if (selectedMarket.collateralSymbol === 'wETH') {
+    let health = await projectedHealth(selectedMarket, owner, 60n * unit, collateralAmount);
+    const debtAmount = health < 2n * unit ? 30n * unit : 60n * unit;
+    if (debtAmount !== 60n * unit) health = await projectedHealth(selectedMarket, owner, debtAmount, collateralAmount);
+    assert.ok(health >= 2n * unit, 'Projected Blend health is below 2 even at a 30 USDC borrow.');
     record.openingSupply = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
       struct({ address: addr(selectedMarket.collateral), request_type: u32(2), amount: i128(collateralAmount) }),
     ));
-    let health = await projectedHealth(selectedMarket, owner, 60n * unit);
-    const debtAmount = health < 2n * unit ? 30n * unit : 60n * unit;
-    if (debtAmount !== 60n * unit) health = await projectedHealth(selectedMarket, owner, debtAmount);
-    assert.ok(health >= 2n * unit, 'Projected Blend health is below 2 even at a 30 USDC borrow.');
     const tx = await invoke(borrower, pool, 'submit', addr(owner), addr(owner), addr(owner), vec(
       struct({ address: addr(selectedMarket.debt), request_type: u32(4), amount: i128(debtAmount) }),
     ));

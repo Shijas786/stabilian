@@ -136,7 +136,7 @@ export async function view(id, method, ...args) {
   return scValToNative(sim.result.retval);
 }
 
-export async function projectedHealth(market, owner, debtAmount) {
+export async function projectedHealth(market, owner, debtAmount, collateralAmount = 0n) {
   const [positions, { oracle }, collateral, debt] = await Promise.all([
     view(market.pool, 'get_positions', addr(owner)),
     view(market.pool, 'get_config'),
@@ -144,6 +144,7 @@ export async function projectedHealth(market, owner, debtAmount) {
     view(market.pool, 'get_reserve', addr(market.debt)),
   ]);
   const debtShares = (debtAmount * 1_000_000_000_000n + debt.data.d_rate - 1n) / debt.data.d_rate;
+  const collateralShares = collateralAmount * 1_000_000_000_000n / collateral.data.b_rate;
   const [decimals, collateralQuote, debtQuote, ledger] = await Promise.all([
     view(oracle, 'decimals'),
     view(oracle, 'lastprice', vec(sym('Stellar'), addr(market.collateral))),
@@ -151,7 +152,7 @@ export async function projectedHealth(market, owner, debtAmount) {
     server.getLatestLedger(),
   ]);
   const rows = [
-    { reserve: collateral, quote: collateralQuote, b: positions.collateral[collateral.config.index] ?? 0n,
+    { reserve: collateral, quote: collateralQuote, b: (positions.collateral[collateral.config.index] ?? 0n) + collateralShares,
       d: positions.liabilities[collateral.config.index] ?? 0n },
     { reserve: debt, quote: debtQuote, b: positions.collateral[debt.config.index] ?? 0n,
       d: (positions.liabilities[debt.config.index] ?? 0n) + debtShares },
