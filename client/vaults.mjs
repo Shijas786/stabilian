@@ -5,6 +5,7 @@ import { rpcUrl } from './config.mjs';
 import { $, api, button, close, details, el, explorer, link, run, show } from './dialog.mjs';
 import { date, number, phase, price, short, totals } from './portfolio.mjs';
 import { fundingLink, writeFundingTag } from '../public/funding-link.js';
+import { reportDialog } from './monitor.mjs';
 
 async function quote(row, signer) {
   const query = new URLSearchParams({ index: row.index, vault: row.address });
@@ -66,7 +67,7 @@ function offline(row, context, auction) {
   }), 'primary'));
 }
 
-function inspect(row, context) {
+export function inspect(row, context) {
   const { address: vault, index, state: { terms, provider, repaid } } = row;
   const { signer, review } = context;
   const owner = signer === terms.borrower;
@@ -99,6 +100,8 @@ function inspect(row, context) {
       if (when) progress.append(el('li', `${name} · ${date(when)}`));
     }
     const actions = [];
+    if (['Active', 'Expired', 'Triggered'].includes(q.status))
+      actions.push(button('Worker & alerts', () => run('Reading worker…', () => reportDialog(row))));
     if (health) actions.push(el('p', healthNotice));
     if (q.receipt) {
       values.push(['Debt · USDC', q.receipt.map(r => number(r.debt)).join(' → ')],

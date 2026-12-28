@@ -94,6 +94,14 @@ Blend requires the position owner's signature. The borrower can sign at exercise
 
 Call `approveSettlement(vault, payout, expirationLedger)` on the connected passkey client. Once funded, `POST /api/watch` with `{index, vault, approval, auctionApproval?}` using a decimal string index. The watcher accepts active policies with at most six days left including grace. A Vercel Queue targets 30-second checks, retries errors after a minute and attempts a permissionless refund after grace. After 24 deliveries the worker schedules a continuation with the original retention deadline (ten minutes after grace). Delays and platform backoff can still occur.
 
+### Worker status and alerts
+
+The [borrower dashboard](https://stabilian.vercel.app/position.html) guides a first loan from passkey creation through funding and offline approval. **Worker & alerts** shows the last successful check and up to 20 status changes per policy. If there is no check for two minutes, check Blend manually. An accepted approval is not a successful check or a repayment receipt.
+
+Choose **Get private Telegram alerts** on a funded policy, then tap Start in the bot's private chat. Anyone can follow a public vault. Alerts only run when the borrower enables offline repayment. They cover readings within 5% above the trigger, failed checks and repayments, confirmed payouts and refunds. Use `/stop <vault>` in that chat to unsubscribe. Delivery is best effort: abrupt crossings can skip the early warning, and a stopped worker cannot send alerts.
+
+For hosting, connect a private Vercel Blob store (`BLOB_READ_WRITE_TOKEN`). The public `GET /api/monitor?vault=…` returns worker observations, never chat IDs or signed approvals. Each record expires 14 days after its last write; the worker removes chat IDs on closure. Telegram is optional: set server-only `TELEGRAM_BOT_TOKEN` and `TELEGRAM_USERNAME` for a dedicated bot. With the same variables, run `node scripts/telegram.mjs` after deploying to `stabilian.vercel.app` to register the authenticated webhook. Repeat on token rotation.
+
 This is best effort. The vault reads the latest quote, not a historical minimum. During grace, both source timestamps must be at or before expiry. A missed crossing, outage, expired ledger approval or reduction of debt below the approved amount can require manual exercise or prevent a payout.
 
 ## Build and reproduce

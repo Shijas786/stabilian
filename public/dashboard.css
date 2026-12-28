@@ -125,6 +125,24 @@ dd{margin:0;text-align:right;overflow-wrap:anywhere;padding-left:.5em}
 #actions{gap:.5em}
 #actions:empty{display:none}
 .panel{padding-block:1.4em}
+#guide{border:0;padding-top:0}
+#guideText{margin:4px 0;font-size:13px;color:var(--muted)}
+#steps{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:0;list-style:none;font-size:12px;color:var(--muted)}
+#steps li{border-top:4px solid #143d3324;padding-top:6px;transition:border-color .25s}
+#steps .done{border-color:#64a38b}
+#steps [aria-current]{border-color:var(--green);color:var(--green);font-weight:700}
+@media(max-width:560px){
+  #steps{grid-template-columns:repeat(4,1fr);row-gap:10px;font-size:11px}
+  #guide .glass{padding:16px 14px 6px}
+}
+#reports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+#reports article{background:#ffffff70;border-radius:18px;padding:12px 18px;box-shadow:var(--rim)}
+.report{display:grid;gap:.5em;margin:.75em 0;font-size:13px}
+.report strong{color:var(--green)}
+.report .urgent{color:var(--red)}
+.report small{display:block;color:var(--muted);font-size:12px}
+.report summary{cursor:pointer;padding:.5em 0}
+.report details p{padding:.6em 0;border-top:1px solid var(--line);margin:0}
 p{margin:1em 0}
 select,input:not([type=range]){background-color:#ffffff9c}
 select{padding-inline:1em}

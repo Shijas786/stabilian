@@ -4,6 +4,7 @@ import { scValToNative } from '@stellar/stellar-sdk';
 import { amount, number, phase, policyTerms, repaymentLimit, totals } from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
+import { nextStep } from '../client/guide.mjs';
 
 const input = { payout: '2', premium: '0.1', minutes: '60', trigger: '0.1' };
 const position = {
@@ -16,6 +17,28 @@ const vault = (state, locked = '200') => ({ locked, state: {
     premium: '3', max_payout: '200' },
   provider: 'seller', repaid: '0', status: [state],
 } });
+
+test('guide follows the connected borrower and requires a fresh worker report for completion', () => {
+  const ctx = { position: { timestamp: 20, usdcDebt: '0' }, rows: [], funds: { stocked: true, lumens: '0' } };
+  assert.equal(nextStep(ctx)[0], 0);
+  ctx.signer = 'owner';
+  assert.equal(nextStep(ctx)[0], 1);
+  ctx.funds.claimed = true;
+  assert.equal(nextStep(ctx)[0], 2);
+  ctx.position.usdcDebt = '1';
+  assert.equal(nextStep(ctx)[0], 3);
+  for (const [i, state] of ['AwaitingPremium', 'AwaitingFunding', 'Active'].entries()) {
+    ctx.rows = [vault(state)];
+    assert.equal(nextStep(ctx)[0], i + 4);
+  }
+  const data = { now: 100, report: { code: 'watching', attempt: 90 } };
+  const reports = new Map([[ctx.rows[0], { data }]]);
+  assert.equal(nextStep(ctx, reports)[0], 7);
+  data.now = 300;
+  assert.equal(nextStep(ctx, reports)[0], 6);
+  ctx.signer = 'other';
+  assert.equal(nextStep(ctx, reports)[0], 3);
+});
 
 test('amounts round trip without losing the smallest unit', () => {
   for (const value of ['0.0000001', '12345678901.0000001', '0.1']) {

@@ -4,7 +4,9 @@ import { renderOverview } from './overview.mjs';
 import { snapshotPlan } from '../lib/plan.mjs';
 import { preview } from '../lib/underwriting.mjs';
 import { healthNotice, riskRows, triggerLabel } from './offer.mjs';
-import { renderVaults } from './vaults.mjs';
+import { renderVaults, inspect } from './vaults.mjs';
+import { monitor } from './monitor.mjs';
+import { nextStep, steps } from './guide.mjs';
 import { passkeys } from './passkeys.mjs';
 import { openLoan, createPolicy, claim, rebalance } from './position.mjs';
 import evidence from '../offline-evidence.json' with { type: 'json' };
@@ -35,7 +37,7 @@ $('compare').onclick = () => {
     }));
 };
 
-let wallet, signer, watched, snapshot, generation = 0, pages = 2;
+let wallet, signer, watched, snapshot, stopMonitoring, generation = 0, pages = 2;
 const providerMode = () => location.hash === '#provider';
 const address = () => signer ?? watched ?? (providerMode() ? evidence.provider : evidence.owner);
 const userWallet = () => wallet ??= passkeys();
@@ -195,12 +197,32 @@ function request() {
   else loan();
 }
 
+function grant() {
+  review('Claim testnet assets', [['Receive XLM', '50'], ['Receive Blend USDC', '5']],
+    'One grant per address. These tokens have no monetary value.', claim);
+}
+
+function guide(context, reports) {
+  $('guide').hidden = context.provider;
+  if (context.provider) return;
+  const [step, message, label, action, row] = nextStep(context, reports);
+  text('guideTitle', step === steps.length ? 'First loan · setup complete' : `First loan · ${step + 1} of ${steps.length}`);
+  text('guideText', message);
+  $('steps').replaceChildren(...steps.map((name, i) => {
+    const item = el('li', name, i < step ? 'done' : '');
+    if (i === step) item.setAttribute('aria-current', 'step');
+    return item;
+  }));
+  const next = $('next');
+  next.textContent = label;
+  next.onclick = { account, refresh, grant, loan, requestPolicy,
+    inspect: () => inspect(row, context), monitor: () => $('monitor').scrollIntoView() }[action];
+}
+
 function actions({ provider, funds, position }) {
   const buttons = [];
-  if (!signer) buttons.push(button('Get started ↗', account, 'primary'));
-  if (signer && funds && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', () =>
-    review('Claim testnet assets', [['Receive XLM', '50'], ['Receive Blend USDC', '5']],
-      'One grant per address. These tokens have no monetary value.', claim), 'primary'));
+  if (!signer && provider) buttons.push(button('Get started ↗', account, 'primary'));
+  if (signer && funds && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', grant, 'primary'));
   if (!provider && funds) {
     buttons.push(!BigInt(position.usdcDebt) ? button('Open loan', loan, 'primary') :
       button('Request protection', requestPolicy, 'primary'));
@@ -226,6 +248,7 @@ async function policies() {
 }
 
 async function refresh() {
+  stopMonitoring?.();
   const id = ++generation;
   const owner = address(), provider = providerMode();
   snapshot = null;
@@ -261,6 +284,8 @@ async function refresh() {
     renderOverview(snapshot, { request, browse });
     actions(snapshot);
     renderVaults(snapshot);
+    guide(snapshot);
+    stopMonitoring = monitor(snapshot, inspect, reports => guide(snapshot, reports));
     $('more').hidden = !vaults.next;
     document.querySelector('main').classList.remove('loading');
   } catch (e) {
