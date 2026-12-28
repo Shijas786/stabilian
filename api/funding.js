@@ -22,14 +22,16 @@ export const GET = endpoint(async params => {
   const index = params.get('index');
   const provider = params.has('provider') ? account(params.get('provider')) : null;
   const policy = await registeredVault(index, vault);
-  const [available, market, ledger] = await Promise.all([
+  const [available, quote, ledger, locked] = await Promise.all([
     provider ? balance(provider) : null,
-    view(policy.terms.market.oracle_guard, 'price', sym('XLM')).catch(() => null),
+    view(policy.terms.market.oracle_guard, 'quote', sym('XLM')).catch(() => null),
     server.getLatestLedger(),
+    balance(vault),
   ]);
   return {
-    network: 'testnet', index, vault, ledger: ledger.sequence,
-    ...await fundingQuote(policy, BigInt(ledger.closeTime), market, provider, available,
+    network: 'testnet', index, vault, ledger: ledger.sequence, timestamp: ledger.closeTime,
+    locked, quoteTime: quote?.[1] ?? null,
+    ...await fundingQuote(policy, BigInt(ledger.closeTime), quote?.[0] ?? null, provider, available,
       () => view(vault, 'fund', addr(provider))),
   };
 });

@@ -8,3 +8,4 @@
 **/test_snapshots/
 .vercel
 /public/funding.js
+/public/dashboard.js

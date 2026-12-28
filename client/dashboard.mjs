@@ -1,0 +1,269 @@
+import { $, api, button, close, details, el, explorer, fields, link, run, show } from './dialog.mjs';
+import { amount, number, policyTerms, repaymentLimit, short } from './portfolio.mjs';
+import { renderOverview, startOverview } from './overview.mjs';
+import { renderVaults } from './vaults.mjs';
+import { passkeys } from './passkeys.mjs';
+import { openLoan, createPolicy, claim, rebalance } from './position.mjs';
+import evidence from '../offline-evidence.json' with { type: 'json' };
+
+let wallet, signer, watched, snapshot, generation = 0, pages = 2;
+const providerMode = () => location.hash === '#provider';
+const address = () => signer ?? watched ?? (providerMode() ? evidence.provider : evidence.owner);
+const userWallet = () => wallet ??= passkeys();
+const text = (id, value) => { $(id).textContent = value; };
+const receipts = [];
+try {
+  const saved = JSON.parse(localStorage.getItem('stabilian.receipts'));
+  if (Array.isArray(saved)) receipts.push(...saved.filter(r => /^[0-9a-f]{64}$/.test(r?.hash)));
+} catch {}
+
+function history() {
+  const recent = receipts.filter(row => row.owner === address());
+  $('history').hidden = recent.length === 0;
+  $('transactions').replaceChildren(...recent.map(({ title, hash }) => {
+    const row = el('div', '', 'row');
+    row.append(el('span', title), link(`${short(hash)} ↗`, `${explorer}/tx/${hash}`));
+    return row;
+  }));
+}
+
+function confirmed(title, hash, message) {
+  receipts.unshift({ title, hash, owner: signer });
+  try { localStorage.setItem('stabilian.receipts', JSON.stringify(receipts.slice(0, 50))); } catch {}
+  show(title, el('p', message), link('View transaction ↗', `${explorer}/tx/${hash}`),
+    button('Done', close, 'primary'));
+  refresh();
+}
+
+function review(title, rows, explanation, submit, success = 'Transaction confirmed on Stellar testnet.') {
+  if (!signer) return account();
+  const owner = signer;
+  show(title, details([['Signing account', owner], ...rows]), el('p', explanation),
+    button('Sign with passkey ↗', () => run('Confirm with your passkey…', async () => {
+      if (owner !== signer) throw Error('Account changed. Refresh and review again.');
+      const result = await submit(wallet, owner);
+      confirmed(title, result.hash, success);
+    }), 'primary'));
+}
+
+function account() {
+  if (signer) {
+    show('Connected passkey', details([['Account', signer]]),
+      button('Copy address', () => run('Copying…', async () => {
+        await navigator.clipboard.writeText(signer);
+        text('notice', 'Address copied.');
+      })),
+      button('Disconnect', () => run('Disconnecting…', async () => {
+        await wallet.disconnect();
+        signer = wallet = watched = null;
+        close();
+        refresh();
+      })));
+    return;
+  }
+  const connect = create => run('Confirm on your device…', async () => {
+    if (!window.PublicKeyCredential) throw Error('Open in a secure browser with passkey support.');
+    if (create) {
+      const result = await userWallet().create(`${providerMode() ? 'Provider' : 'Borrower'} · ${new Date().toLocaleString()}`);
+      signer = result.address;
+      confirmed('Passkey created', result.hash, 'Claim testnet assets to get started. Use a separate passkey for the other side of a policy.');
+    } else {
+      signer = await userWallet().connect(true);
+      if (!signer) throw Error('No matching passkey. Create a new one or try the original device.');
+      close();
+      refresh();
+    }
+  });
+  show('Connect to Stabilian',
+    el('p', 'Use a passkey for sponsored Stellar testnet transactions. New here? Create a passkey, claim assets, then open a loan or fund someone else’s request.'),
+    button('Use existing passkey', () => connect(false), 'primary'),
+    button('Create a passkey', () => connect(true)),
+    button('Look up a public address', lookup));
+}
+
+function lookup() {
+  if (signer) return account();
+  const form = fields('View a position', 'Public Stellar address · read only',
+    [['id', 'Account or contract', address(), 'text']], ({ id }) => {
+      if (!/^[GC][A-Z2-7]{55}$/.test(id)) throw Error('Enter a Stellar public address.');
+      watched = id;
+      close();
+      refresh();
+    }, 'View position');
+  form.append(button('Use published account', () => { watched = null; close(); refresh(); }));
+}
+
+function loan() {
+  fields('Open a Blend loan', 'Supply XLM as collateral and borrow USDC in one transaction.',
+    [['collateral', 'Supply XLM', '40'], ['debt', 'Borrow USDC', '5']], input => {
+      const collateral = amount(input.collateral), debt = amount(input.debt);
+      if (collateral > BigInt(snapshot.funds.lumens)) throw Error('Not enough XLM available.');
+      review('Open loan', [['Supply XLM', number(collateral)], ['Borrow USDC', number(debt)]],
+        'Interest accrues on debt. Blend may liquidate collateral when health falls below 1.',
+        (w, owner) => openLoan(w, owner, collateral, debt));
+    });
+}
+
+function requestPolicy() {
+  const { position, funds } = snapshot;
+  if (!position.market) return show('Price unavailable', el('p', 'Refresh when both feeds are available.'));
+  const trigger = BigInt(position.market.price) * 90n / 100n;
+  fields('Request protection', `Feed $${number(position.market.price)} per XLM. Borrowed ${number(position.usdcDebt)} USDC.`,
+    [['payout', 'Maximum payout · USDC', '2'], ['premium', 'Premium · USDC', '0.1'],
+      ['trigger', 'Trigger · USD per XLM', number(trigger)], ['minutes', 'Duration · minutes', '60', 'numeric']],
+    input => {
+      const terms = policyTerms(input, position, funds.usdc);
+      review('Create policy', [['Payout limit · USDC', number(terms.payout)], ['Premium · USDC', number(terms.premium)],
+        ['Trigger ≤ USD', number(terms.trigger)], ['Fund by', new Date(terms.deadline * 1000).toLocaleString()],
+        ['Expiry', new Date(terms.expiry * 1000).toLocaleString()], ['Grace', '2 minutes']],
+      'This creates a vault only. Deposit the premium next. Protection requires a separate provider and does not guarantee liquidation prevention.',
+      (w, owner) => createPolicy(w, owner, terms), 'Vault created. Open the newest policy below to deposit your premium.');
+    });
+}
+
+function adjust(action, suggested) {
+  const repay = action === 'repayUsdc';
+  const title = repay ? 'Repay USDC' : 'Add XLM';
+  const { funds, position } = snapshot;
+  const limit = repay ? repaymentLimit(position.usdcDebt, funds.usdc) : BigInt(funds.lumens);
+  const message = repay
+    ? `Debt: ${number(position.usdcDebt)} USDC. You can include up to 0.1% extra for interest, limited by your balance. Rounding can leave a small overpayment unrefunded.`
+    : 'Use your own balance, not a protection vault.';
+  const form = fields(title, message,
+    [['amount', title, suggested ? number(suggested).replaceAll(',', '') : '1']], input => {
+      const raw = amount(input.amount);
+      if (raw > limit) throw Error(`Maximum available: ${number(limit)} ${repay ? 'USDC' : 'XLM'}.`);
+      const note = repay ? 'Blend can take the full signed amount. It refunds excess only if the payment covers more debt shares than you owe. Check your remaining debt after repayment. ' : '';
+      review(title, [[title, number(raw)]], note + 'Changes to your debt can invalidate offline approvals.',
+        (w, owner) => rebalance(w, owner, action, raw));
+    });
+  if (repay && limit > BigInt(position.usdcDebt)) {
+    form.append(button(`Fill ${number(limit)} USDC including interest buffer`, () => {
+      form.elements.namedItem('amount').value = number(limit).replaceAll(',', '');
+    }));
+  }
+}
+
+function actions({ provider, funds, position }) {
+  const buttons = [];
+  if (!signer) buttons.push(button('Get started ↗', account, 'primary'));
+  if (signer && funds && !funds.claimed && funds.stocked) buttons.push(button('Claim testnet assets', () =>
+    review('Claim testnet assets', [['Receive XLM', '50'], ['Receive Blend USDC', '5']],
+      'One grant per address. These tokens have no monetary value.', claim), 'primary'));
+  if (provider) buttons.push(button('Browse requests ↓', () => {
+    $('filter').value = 'open';
+    renderVaults(snapshot);
+    $('vaults').scrollIntoView();
+  }));
+  else if (funds) {
+    buttons.push(!BigInt(position.usdcDebt) ? button('Open loan', loan, 'primary') :
+      button('Request protection', requestPolicy, 'primary'));
+    buttons.push(button('Add XLM', () => adjust('addXlm')));
+    if (BigInt(position.usdcDebt)) buttons.push(button('Repay USDC', () => adjust('repayUsdc')));
+  }
+  $('actions').replaceChildren(...buttons);
+}
+
+async function policies() {
+  const rows = [];
+  let next, incomplete = false;
+  for (let i = 0; i < pages; i++) {
+    const page = await api(`policies${next ? `?before=${next}` : ''}`);
+    for (const row of page.policies) {
+      if (row.unavailable) incomplete = true;
+      else rows.push(row);
+    }
+    next = page.next;
+    if (!next) break;
+  }
+  return { rows, next, partial: incomplete || Boolean(next) };
+}
+
+async function refresh() {
+  const id = ++generation;
+  const owner = address(), provider = providerMode();
+  snapshot = null;
+  document.querySelector('h1').textContent = provider ? 'Provider desk' : 'Blend position';
+  document.querySelectorAll('nav a').forEach(a => {
+    if (a.hash === (provider ? '#provider' : '#borrower')) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  text('account', `${short(owner)} ↗`);
+  text('connect', signer ? 'My passkey' : 'Connect passkey ↗');
+  text('mode', signer ? 'Connected' : watched ? 'Read only' : 'Published account · read only');
+  text('available', 'Reading Stellar…');
+  text('ledger', 'Refreshing…');
+  $('refresh').disabled = true;
+  $('alert').hidden = $('more').hidden = true;
+  $('planner').hidden = provider;
+  $('actions').replaceChildren();
+  $('list').replaceChildren();
+  text('summary', 'Reading vaults…');
+  text('plan', '');
+  document.querySelector('main').classList.add('loading');
+  history();
+  try {
+    const [position, vaults, funds] = await Promise.all([
+      api(`position?address=${owner}`), policies(), signer || provider ? api(`wallet?address=${owner}`).catch(() => null) : null,
+    ]);
+    if (id !== generation) return;
+    if (position.address !== owner || position.network !== 'testnet' || (funds && funds.address !== owner)) throw Error('Unexpected account.');
+    snapshot = { ...vaults, position, funds, address: owner, provider, signer, wallet, review, account, refresh };
+    text('available', funds ? `${number(funds.lumens)} XLM · ${number(funds.usdc)} USDC available${!funds.claimed && !funds.stocked ? ' · Faucet empty' : ''}` :
+      signer || provider ? 'Balance unavailable. Refresh to retry.' : 'Connect a passkey to manage your own position.');
+    renderOverview(snapshot);
+    actions(snapshot);
+    renderVaults(snapshot);
+    $('more').hidden = !vaults.next;
+    document.querySelector('main').classList.remove('loading');
+  } catch (e) {
+    if (id !== generation) return;
+    text('ledger', 'Unavailable');
+    text('available', 'No snapshot');
+    text('alert', `${e.message} Check the address or refresh.`);
+    $('alert').hidden = false;
+    text('summary', 'Vaults unavailable.');
+  } finally {
+    if (id === generation) $('refresh').disabled = false;
+  }
+}
+
+$('stress').onsubmit = async event => {
+  event.preventDefault();
+  const view = snapshot;
+  if (!view) return;
+  const form = event.target;
+  const submit = form.querySelector('button');
+  const input = new FormData(form);
+  submit.disabled = true;
+  text('plan', 'Calculating…');
+  try {
+    const { drop, target, payout } = Object.fromEntries(input);
+    const query = new URLSearchParams({ address: view.address, dropBps: +drop * 100,
+      targetBps: Math.round(+target * 10000), payout: amount(payout, true) });
+    const { plan, decimals } = await api(`position?${query}`);
+    if (view !== snapshot || [...input].some(([k,v]) => form.elements[k].value !== v)) return;
+    if (!plan) return text('plan', 'A Blend loan with XLM collateral and USDC debt is required.');
+    text('plan', `At a ${drop}% drop: health ${number(plan.stressedHealth, decimals, 4)} → ${number(plan.afterHealth, decimals, 4)} after ${number(plan.payout)} USDC. To reach ${target} without a payout, either repay ${number(plan.repayUsdc)} USDC or add ${number(plan.addXlm)} XLM.`);
+    if (signer) for (const [key, label] of [['repayUsdc', 'Review repayment'], ['addXlm', 'Review top-up']]) {
+      if (+plan[key] > 0) $('plan').append(button(label, () => adjust(key, plan[key])));
+    }
+  } catch (e) {
+    if (view === snapshot) text('plan', e.message);
+  } finally {
+    submit.disabled = false;
+  }
+};
+$('stress').oninput = () => text('plan', '');
+$('filter').onchange = () => { if (snapshot) renderVaults(snapshot); };
+$('more').onclick = () => { pages += 2; refresh(); };
+$('connect').onclick = account;
+$('account').onclick = lookup;
+$('refresh').onclick = refresh;
+function onRoute() {
+  $('filter').value = providerMode() ? 'all' : 'owner';
+  refresh();
+}
+window.addEventListener('hashchange', onRoute);
+startOverview();
+onRoute();

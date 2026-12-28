@@ -4,6 +4,15 @@ Fully collateralized XLM price protection for Blend borrowers on Stellar testnet
 
 A borrower with XLM collateral and USDC debt chooses a price barrier, premium, payout limit and expiry. A provider locks the entire payout in a separate Soroban vault and receives the premium. If the guarded XLM/USD price is at or below the barrier, the borrower can use that vault to repay Blend. The borrower cannot redirect the payout to a wallet.
 
+## Try both sides
+
+1. Open the [borrower dashboard](https://stabilian.vercel.app/position.html). The published position is read-only. Create a passkey and claim 50 testnet XLM and 5 Blend USDC from the [limited faucet](faucet.json), once per address while supplies last.
+2. Open a Blend loan, request protection, then open the new vault to deposit the premium. Share its funding link. A request alone does not protect the loan.
+3. With a different passkey on the [provider dashboard](https://stabilian.vercel.app/position.html#provider), claim assets and select **Open requests**. Review the payout, loss and deadline before funding.
+4. Check the balance inside the vault. The borrower can sign a qualifying repayment manually or approve the exact payout for offline execution. Without monitoring, return unused collateral manually after grace. If nobody funds the request, reclaim the premium after the funding deadline.
+
+Dashboard client transactions using a software authenticator: [claim](https://stellar.expert/explorer/testnet/tx/45a774888384a088bd62b77c0e1796a3a0f26334b1c48673dabdb2685ea89010) · [borrow](https://stellar.expert/explorer/testnet/tx/57826658333b30dc1d275d41055d6508f4671517f1df8815b4358af94550003d) · [create](https://stellar.expert/explorer/testnet/tx/ea7811c10fc2e5314566e521f24a9713278e16215653a4f65d29e760f9d1aec1) · [deposit](https://stellar.expert/explorer/testnet/tx/340dcc93ffddeaecc9ca7bc13edfc7a559d734b09357692eac9dcae39adca57a).
+
 ## Testnet receipts · 28 December 2026
 
 | Step | Receipt | Result |

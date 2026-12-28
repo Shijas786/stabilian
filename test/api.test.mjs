@@ -7,6 +7,7 @@ import { POST as relay } from '../api/relay.js';
 import { GET as funding } from '../api/funding.js';
 import { fundingLink, writeFundingTag } from '../public/funding-link.js';
 import deployment from '../deployment.json' with { type: 'json' };
+import faucet from '../faucet.json' with { type: 'json' };
 import { Invalid } from '../lib/http.mjs';
 import { validate } from '../lib/sponsor.mjs';
 import { addr, i128, pool, struct, u32, usdc, vec, xlm } from '../scripts/stellar.mjs';
@@ -73,6 +74,16 @@ test('rejects mismatched authorization, source credentials and admin or transfer
   await assert.rejects(validate({ func: encode(signed), auth: [authorize(signed, true)] }), Invalid);
   await assert.rejects(validate({ func: encode(invoke(contract, 'deposit_premium')), auth: [authorize(signed)] }), Invalid);
   await assert.rejects(validate({ func: encode(signed), auth: [] }), Invalid);
+});
+
+test('sponsors only self-directed grants from the testnet faucet', async () => {
+  const send = (...args) => {
+    const host = invoke(faucet.address, 'claim', ...args);
+    return validate({ func: encode(host), auth: [authorize(host)] });
+  };
+  await send(addr(user));
+  await assert.rejects(send(addr(contract)), Invalid);
+  await assert.rejects(send(addr(user), i128(1n)), Invalid);
 });
 
 test('sponsors only approved Blend assets, requests and recipients', async () => {
