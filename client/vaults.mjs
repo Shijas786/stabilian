@@ -1,9 +1,9 @@
 import { Contract, rpc } from '@stellar/stellar-sdk';
-import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { reviewedFunding, healthNotice, healthRules, riskRows, triggerLabel, testPriceNotice } from './offer.mjs';
 import { watchWindow } from '../lib/underwriting.mjs';
 import { rpcUrl } from './config.mjs';
 import { $, api, button, close, details, el, explorer, link, run, show } from './dialog.mjs';
-import { balanceAmount, date, number, phase, price, short, visiblePolicies } from './portfolio.mjs';
+import { balanceAmount, date, healthIssue, number, phase, price, short, visiblePolicies } from './portfolio.mjs';
 import { fundingLink, writeFundingTag } from '../public/funding-link.js';
 import { reportDialog } from './monitor.mjs';
 
@@ -51,7 +51,8 @@ function offline(row, context, auction) {
     ['Vault', vault], ['Borrower', signer], [`To Blend · ${row.market?.debtSymbol ?? 'USDC'}`, number(payout)],
     ['Trigger', triggerLabel(terms.trigger_price, row.market?.oracleAsset)], ['Expires', date(terms.expires_at)],
     ['Auction approval', auction ? 'Separate signature' : 'No'],
-  ]), el('p', 'One settlement, only for this vault and amount. No permission to borrow or withdraw. The worker can submit while you are offline. Monitoring is best effort; a change in debt can invalidate repayment.'),
+  ]), ...(BigInt(terms.trigger_price) < 0n ? [el('p', testPriceNotice, 'market-warning')] : []),
+  el('p', 'One settlement, only for this vault and amount. No permission to borrow or withdraw. The worker can submit while you are offline. Monitoring is best effort; a change in debt can invalidate repayment.'),
   el('p', auction ? 'A second approval allows closing a liquidation auction only in the same repayment.' :
     'This approval cannot close an active liquidation auction.'),
   button(auction ? 'Sign both approvals' : 'Sign approval', () => run('Confirm the repayment with your passkey…', async () => {
@@ -80,13 +81,14 @@ export function inspect(row, context) {
     const q = await quote(row, signer);
     const status = phase(row, +q.timestamp);
     const health = BigInt(terms.trigger_price) < 0n;
+    const issue = status === 'Active' && healthIssue({ ...row, riskStatus: q.riskStatus }, null, !owner);
     const values = [
-      ['Status', status], ['Borrower', terms.borrower], ['Provider', provider ?? 'Unmatched'],
+      ['Status', issue || status], ['Borrower', terms.borrower], ['Provider', provider ?? 'Unmatched'],
       [`Payout limit · ${row.market?.debtSymbol ?? 'USDC'}`, number(terms.max_payout)],
       [`Premium · ${row.market?.debtSymbol ?? 'USDC'}`, number(terms.premium)],
       [`Max loss · ${row.market?.debtSymbol ?? 'USDC'}`, number(q.maximumLoss)],
       ['Trigger', triggerLabel(terms.trigger_price, row.market?.oracleAsset)],
-      health ? ['Eligible Blend health', number(q.market)] : ['Guard price', price(q.market)],
+      health ? ['Blend health · test price', number(q.market)] : ['Guard price', price(q.market)],
       ['Latest feed update', q.quoteTime ? date(q.quoteTime) : 'Unavailable'],
       ['Fund by', date(terms.funding_deadline)],
       ['Expiry', date(terms.expires_at)], ['Unlock after', date(unlock)],
@@ -107,7 +109,7 @@ export function inspect(row, context) {
     if (['Active', 'Expired', 'Triggered'].includes(q.status))
       actions.push(button('Worker & alerts', () => run('Reading worker…',
         () => reportDialog(row, context.provider || signer === provider))));
-    if (health) actions.push(el('p', healthNotice));
+    if (health) actions.push(el('p', healthRules));
     if (q.receipt) {
       values.push([`Debt · ${row.market?.debtSymbol ?? 'USDC'}`, q.receipt.map(r => number(r.debt)).join(' → ')],
         ['Health', q.receipt.map(r => r.health == null ? 'Debt free' : number(r.health)).join(' → ')]);
@@ -122,9 +124,9 @@ export function inspect(row, context) {
         if (q.canFund) actions.push(button('Review funding', () => review('Fund this vault', [['Vault', vault], ...values],
           `${row.market?.proven === false ? 'No repayment has been recorded on this market yet. ' : ''}You can lose the full deposit minus premium. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`,
           async wallet => {
-            const fresh = await quote(row, signer);
-            if (!fresh.canFund || fundingKey(fresh) !== fundingKey(q)) throw Error('Risk changed. Refresh and review again.');
-            return wallet.invoke(vault, ...fundingArgs(signer, terms.trigger_price, fresh.plan?.minimum));
+            const args = reviewedFunding(q, await quote(row, signer));
+            if (!args) throw Error('Risk changed. Refresh and review again.');
+            return wallet.invoke(vault, ...args);
           }), 'primary'));
         else actions.push(el('p', q.triggered ? 'Trigger already met. Funding paused.' : 'Funding unavailable. Check balance, borrower eligibility and price availability.'));
       }
@@ -146,7 +148,7 @@ export function inspect(row, context) {
       let submitted;
       try { submitted = localStorage.getItem(`stabilian.watch.${vault}`); } catch {}
       if (submitted) actions.push(el('p', `Offline approval submitted on this device through ledger ${submitted}.`));
-      if (status === 'Active' && unlock - +q.timestamp <= watchWindow) {
+      if (status === 'Active' && !issue && unlock - +q.timestamp <= watchWindow) {
         actions.push(button('Enable offline repayment', () => offline(row, context, false)),
           button('Include auction closure', () => offline(row, context, true)));
       }
@@ -171,7 +173,8 @@ export function renderVaults(context) {
     const item = el('div', '', 'record');
     const { terms } = row.state;
     const status = phase(row, time);
-    const cells = [[`#${row.index} · ${short(row.address)}`, status],
+    const issue = status === 'Active' && healthIssue(row, null, address !== terms.borrower);
+    const cells = [[`#${row.index} · ${short(row.address)}`, issue || status],
       [`Limit · ${row.market?.debtSymbol ?? 'USDC'}`, number(terms.max_payout)],
       [`Premium · ${row.market?.debtSymbol ?? 'USDC'}`, number(terms.premium)],
       ['Trigger', triggerLabel(terms.trigger_price, row.market?.oracleAsset)]];
@@ -182,7 +185,7 @@ export function renderVaults(context) {
       const label = el('b', value);
       if (!item.childElementCount) {
         label.className = 'phase';
-        label.dataset.status = status;
+        label.dataset.status = issue ? 'Paused' : status;
       }
       cell.append(el('small', name), label);
       item.append(cell);

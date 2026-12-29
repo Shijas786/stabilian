@@ -1,4 +1,4 @@
-import { collateralMarket, marketMismatch, phase } from './portfolio.mjs';
+import { collateralMarket, healthIssue, marketMismatch, phase } from './portfolio.mjs';
 
 export const steps = ['Passkey', 'Assets', 'Loan', 'Policy', 'Premium', 'Funding', 'Offline'];
 
@@ -30,6 +30,8 @@ export function nextStep({ signer, funds, position, rows, partial }, reports) {
   const find = status => mine.find(r => phase(r, +position.timestamp) === status);
   const active = find('Active');
   if (active) {
+    const issue = healthIssue(active, position);
+    if (issue) return [6, `Policy #${active.index} · ${issue}`, 'Review policy', 'inspect', active];
     const data = reports?.get(active)?.data;
     const report = data?.report;
     if (report?.closed) return [7, 'The worker saw this policy close. Refresh your loan.', 'Refresh loan', 'refresh'];

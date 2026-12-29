@@ -1,6 +1,6 @@
 import { account, endpoint } from '../lib/http.mjs';
 import { registeredVault } from '../lib/vault.mjs';
-import { readPosition } from '../lib/risk.mjs';
+import { healthReading, readPosition } from '../lib/risk.mjs';
 import { preview } from '../lib/underwriting.mjs';
 import { addr, balance, i128, server, sym, view } from '../scripts/stellar.mjs';
 import { marketForVault } from '../lib/markets.mjs';
@@ -29,15 +29,16 @@ export const GET = endpoint(async params => {
   const market = policy.market ?? marketForVault(terms);
   if (!market) throw new Error('Unknown vault market');
   const health = terms.trigger_price < 0n;
-  const [available, quote, ledger, locked, position, receipt] = await Promise.all([
+  const [available, reading, ledger, locked, position, receipt] = await Promise.all([
     provider ? balance(provider, market.debt) : null,
-    (health ? view(vault, 'risk').then(r => [r.health, r.timestamp]) :
-      view(market.guard, 'quote', sym(market.oracleAsset))).catch(() => null),
+    health ? healthReading(vault) : view(market.guard, 'quote', sym(market.oracleAsset))
+      .then(quote => ({ quote })).catch(() => ({})),
     server.getLatestLedger(),
     balance(vault, market.debt),
     state === 'AwaitingFunding' ? readPosition(terms.borrower, undefined, market).catch(() => null) : null,
     health && state === 'Triggered' ? view(vault, 'receipt') : null,
   ]);
+  const { quote, code: riskStatus } = reading;
   const plan = position && preview(position, terms.trigger_price, terms.max_payout, terms.expires_at, market);
   const result = await fundingQuote(policy, BigInt(ledger.closeTime), quote?.[0] ?? null, provider, available,
     async () => {
@@ -52,6 +53,6 @@ export const GET = endpoint(async params => {
       collateralSymbol: market.collateralSymbol, debtSymbol: market.debtSymbol,
     },
     ledger: ledger.sequence, timestamp: ledger.closeTime,
-    locked, quoteTime: quote?.[1] ?? null, plan, receipt, ...result,
+    locked, riskStatus, quoteTime: quote?.[1] ?? null, plan, receipt, ...result,
   };
 });

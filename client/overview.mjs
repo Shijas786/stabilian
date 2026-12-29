@@ -1,7 +1,7 @@
 import { snapshotPlan } from '../lib/plan.mjs';
 import { markets } from '../lib/markets.mjs';
 import { triggerLabel } from './offer.mjs';
-import { collateralMarket, heldCollateral, marketMismatch } from './portfolio.mjs';
+import { collateralMarket, healthIssue, heldCollateral, marketMismatch } from './portfolio.mjs';
 import { $, el } from './dialog.mjs';
 import { balanceAmount, date, number, phase, price, totals } from './portfolio.mjs';
 
@@ -118,10 +118,7 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
     (document.querySelector('#drop-label').firstChild.textContent = `Blend ${p.collateralSymbol} drop (%)`);
   document.querySelector('#payout-label')?.firstChild &&
     (document.querySelector('#payout-label').firstChild.textContent = `Payout (${p.debtSymbol})`);
-  const pausedSymbols = [...new Set(totals.paused.map(row =>
-    row.market?.collateralSymbol ?? p.collateralSymbol))];
-  text('warning', `Blend price and the protection feed come from different sources and can differ. A payout may not arrive before liquidation.${pausedSymbols.map(symbol =>
-    ` Health protection is paused while ${symbol} isn't your only collateral.`).join('')}`);
+  text('warning', 'A payout may not arrive before liquidation.');
   if (mismatch) {
     const target = collateralMarket(p);
     const assets = actualCollateral(p);
@@ -131,6 +128,8 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
       target ? () => switchMarket(target.id) : loan);
   } else if (!debt) {
     action('Open a Blend loan', `Supply ${p.collateralSymbol} as collateral and borrow ${p.debtSymbol} before requesting protection.`, 'Open loan', request);
+  } else if (totals.paused.length && !active.length) {
+    action('No verified cover', healthIssue(totals.paused[0], p), 'Review vaults', () => browse('owner'));
   } else if (active.length) {
     action('Protection funded', 'Review each vault to enable offline repayment. Debt changes can invalidate an approval.', 'Review vaults', () => browse('owner'));
   } else {
@@ -169,6 +168,9 @@ function renderBorrower({ position: p, partial }, totals, { request, loan, brows
 export function renderOverview(context, { request, loan, browse, switchMarket }) {
   const { position: p, rows, address, provider, partial } = context;
   const summary = totals(rows, address, provider, +p.timestamp, provider ? null : p);
+  $('coverage-alert').hidden = !summary.paused.length;
+  text('coverage-alert', summary.paused.map(row =>
+    `Policy #${row.index} · ${healthIssue(row, provider ? null : p, provider)}`).join(' '));
   text('ledger', `Ledger ${p.ledgers[1]}`);
   text('freshness', p.market ? `Protection feed updated ${date(p.market.timestamp)}` : 'Protection feed unavailable');
   $('partial').hidden = !partial;

@@ -30,6 +30,7 @@
  <h1 id="headline">Reading Blend…</h1>
  <div id="alert" role="alert" hidden></div>
  <div class="overview">
+  <p id="coverage-alert" role="status" hidden></p>
   <p id="partial" hidden>Only loaded vaults are included. Load earlier vaults or refresh for complete totals.</p>
   <section id="risk" class="glass" aria-label="XLM prices">
    <div id="chart">
@@ -40,7 +41,7 @@
     <div class="legend">
      <div class="limit"><b id="threshold"></b>Liquidation</div>
      <div class="feed"><b id="price"></b>Protection feed</div>
-     <div class="current"><b id="blendPrice"></b>Blend price</div>
+     <div class="current"><b id="blendPrice"></b>Blend <span class="test-price" title="Does not follow the market">Testnet price</span></div>
     </div>
     <div id="projection" hidden></div>
    </div>

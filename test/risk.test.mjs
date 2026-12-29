@@ -6,7 +6,7 @@ import { fundingQuote } from '../api/funding.js';
 import { rebalance } from '../client/position.mjs';
 import { scValToNative } from '@stellar/stellar-sdk';
 import { preview } from '../lib/underwriting.mjs';
-import { fundingArgs, fundingKey, riskRows } from '../client/offer.mjs';
+import { fundingArgs, reviewedFunding, riskRows } from '../client/offer.mjs';
 import { policyTerms } from '../client/portfolio.mjs';
 
 const row = (asset, b, d, price = unit) => ({
@@ -36,13 +36,23 @@ test('health agreement and premium guide use the same stressed position on both 
   assert.equal(preview(p, unit, unit, terms.expiry), null);
 });
 
-test('both funding reviews invalidate a changed health minimum even at the same premium', () => {
-  const terms = { trigger_price: '-11000000' };
-  const plan = { minimum: '11800000', meetsTarget: true, suggested: '50000' };
-  const key = fundingKey({ terms, plan });
-  assert.equal(fundingKey({ terms, plan: { ...plan } }), key);
-  assert.notEqual(fundingKey({ terms, plan: { ...plan, minimum: '11800001' } }), key);
-  assert.notEqual(fundingKey({ terms, plan: null }), key);
+test('both funding paths sign the reviewed minimum across ledgers, including at the floor', () => {
+  const terms = { trigger_price: '-11000000', premium: '50000' };
+  const reviewed = { ledger: 100, terms, provider: xlm, canFund: true, market: '12000000',
+    plan: { minimum: '11990000', suggested: '50000' } };
+  const fresh = { ...reviewed, ledger: 102, market: '11999998', plan: { minimum: '11989999' } };
+  for (const market of [fresh.market, '11990000', '12100000']) {
+    const [method, ...args] = reviewedFunding(reviewed, { ...fresh, market });
+    assert.equal(method, 'fund_health');
+    assert.deepEqual(args.map(arg => scValToNative(arg)), [xlm, 11000000n, 11990000n]);
+  }
+  for (const change of [{ market: '11989999' }, { market: null }, { canFund: false },
+    { provider: usdc }, { terms: { ...terms, premium: '49999' } }])
+    assert.equal(reviewedFunding(reviewed, { ...fresh, ...change }), null);
+  assert.equal(reviewedFunding({ ...reviewed, plan: null }, fresh), null);
+  const price = { ...reviewed, terms: { trigger_price: '1000000' }, plan: null };
+  assert.equal(reviewedFunding(price, price)[0], 'fund');
+  assert.equal(reviewedFunding(price, { ...price, canFund: false }), null);
 });
 
 test('a price trigger below projection precision can still be funded after preflight', async () => {

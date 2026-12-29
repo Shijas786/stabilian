@@ -12,7 +12,8 @@ function reportView(row, data, providerView = false) {
   const { report, now, bot } = data;
   const text = providerView ? providerMessage(report?.code, signal(report, now)) : signal(report, now);
   const urgent = !report?.closed && (!report || now - report.attempt > 120 ||
-    ['near', 'unavailable', 'failed', 'refundFailed', 'lapsed', 'ineligible'].includes(report.code));
+    ['near', 'unavailable', 'failed', 'refundFailed', 'lapsed', 'ineligible',
+      'invalidPosition', 'invalidQuote', 'exposureChanged'].includes(report.code));
   box.append(el('strong', text, urgent ? 'urgent' : ''));
   if (!report?.closed && bot && ['Active', 'In grace'].includes(phase(row, now))) {
     const opt = el('div');

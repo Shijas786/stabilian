@@ -1,5 +1,6 @@
 import { health7, pairOnly, maxMinutes } from '../lib/underwriting.mjs';
 import { defaultMarket, marketById, markets } from '../lib/markets.mjs';
+import { reasons, providerMessage } from '../lib/alerts.mjs';
 
 export const units = 10000000n;
 export const now = () => Math.floor(Date.now() / 1000);
@@ -75,14 +76,22 @@ export function phase({ state }, time = now()) {
   return status;
 }
 
+export function healthIssue(row, position, provider = false) {
+  if (BigInt(row.state.terms.trigger_price ?? 0) >= 0n) return null;
+  if (position && row.market && !pairOnly(position, row.market)) return reasons.invalidPosition;
+  const code = row.riskStatus;
+  if (code === 'eligible') return null;
+  if (!code || code === 'unavailable' || !reasons[code]) return 'Health cover unverified. Refresh to retry.';
+  return provider ? providerMessage(code, reasons[code]) : reasons[code];
+}
+
 export function totals(policies, owner, provider, time = now(), position = null) {
   const mine = policies.filter(({ state }) =>
     (provider ? state.provider : state.terms.borrower) === owner);
   const sum = (rows, f) => rows.reduce((total, row) => total + BigInt(f(row.state)), 0n);
   const funded = mine.filter(row => phase(row, time) === 'Active' &&
     BigInt(row.locked) >= BigInt(row.state.terms.max_payout));
-  const paused = position ? funded.filter(row => BigInt(row.state.terms.trigger_price ?? 0) < 0n &&
-    row.market && !pairOnly(position, row.market)) : [];
+  const paused = funded.filter(row => healthIssue(row, position, provider));
   const active = funded.filter(row => !paused.includes(row));
   return {
     mine, active, paused,

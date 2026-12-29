@@ -1,4 +1,4 @@
-import { fundingArgs, fundingKey, healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { reviewedFunding, healthRules, riskRows, triggerLabel, testPriceNotice } from './offer.mjs';
 import { StrKey } from '@stellar/stellar-sdk';
 import { balanceAmount, number } from './portfolio.mjs';
 import { passkeys } from './passkeys.mjs';
@@ -18,18 +18,22 @@ const amount = n => `${BigInt(n) / 10000000n}.${String(BigInt(n) % 10000000n).pa
 const date = n => new Date(Number(n) * 1000).toLocaleString();
 let wallet, provider, reviewed;
 
-async function review() {
+async function getQuote() {
   inspect.hidden = !validVault;
   if (!validVault) throw new Error();
   fundingLink(index, vault, marketId);
   inspect.href = `${explorer}/contract/${vault}`;
   const query = new URLSearchParams({ index, vault });
   if (provider) query.set('provider', provider);
-  const response = await fetch(`/api/funding?${query}`);
+  const response = await fetch(`/api/funding?${query}`, { cache: 'no-store' });
   if (!response.ok) throw new Error();
   const quote = await response.json();
   if (quote.vault !== vault || quote.index !== index || quote.network !== 'testnet' ||
       quote.provider !== (provider ?? null) || (marketId && quote.marketId !== marketId)) throw new Error();
+  return quote;
+}
+
+function review(quote) {
   const terms = quote.terms;
   const debtSymbol = quote.marketConfig?.debtSymbol ?? 'USDC';
   const oracleAsset = quote.marketConfig?.oracleAsset ?? 'XLM';
@@ -42,7 +46,7 @@ async function review() {
     [`Receive ${debtSymbol}`, amount(terms.premium)],
     ['Maximum loss · USDC', amount(quote.maximumLoss)],
     ['Trigger', triggerLabel(terms.trigger_price, oracleAsset)],
-    health ? ['Blend health', number(quote.market)] : [`Guard · ${oracleAsset}/USD`, quote.market ? amount(quote.market) : 'Unavailable'],
+    health ? ['Blend health · test price', number(quote.market)] : [`Guard · ${oracleAsset}/USD`, quote.market ? amount(quote.market) : 'Unavailable'],
     ...riskRows(quote.plan, terms.premium, terms.max_payout),
     ['Fund by', date(terms.funding_deadline)],
     ['Expiry', date(terms.expires_at)],
@@ -60,6 +64,9 @@ async function review() {
     list.append(dt, dd);
   }
   document.querySelector('#offer').replaceChildren(list);
+  const warning = document.querySelector('#price-warning');
+  warning.textContent = health ? testPriceNotice : '';
+  warning.hidden = !health || !quote.canFund;
   button.hidden = true;
   if (!quote.open) notice.textContent = 'This vault is not open for funding.';
   else if (quote.triggered === null) notice.textContent = 'Wait for a valid oracle price.';
@@ -68,9 +75,8 @@ async function review() {
   else {
     button.hidden = false;
     button.textContent = provider ? 'Sign funding' : 'Connect passkey';
-    notice.textContent = `All locked USDC can go to Blend. ${health ? healthNotice : 'Blend and guard prices may diverge.'}`;
-    return { key: fundingKey(quote),
-      trigger: terms.trigger_price, minimum: quote.plan?.minimum };
+    notice.textContent = `All locked USDC can go to Blend. ${health ? healthRules : 'Blend and guard prices may diverge.'}`;
+    return quote;
   }
 }
 
@@ -81,15 +87,16 @@ button.onclick = async () => {
       wallet = passkeys();
       provider = await wallet.connect(true);
       if (!provider) throw new Error();
-      reviewed = await review();
+      reviewed = review(await getQuote());
     } else {
-      const current = await review();
-      if (!current || current.key !== reviewed?.key) {
-        reviewed = current;
-        if (current) notice.textContent = 'Risk changed. Review the updated terms before signing.';
+      const current = await getQuote();
+      const args = reviewedFunding(reviewed, current);
+      if (!args) {
+        reviewed = review(current);
+        if (reviewed) notice.textContent = 'Risk changed. Review the updated terms before signing.';
         return;
       }
-      const receipt = await wallet.invoke(vault, ...fundingArgs(provider, current.trigger, current.minimum));
+      const receipt = await wallet.invoke(vault, ...args);
       button.hidden = true;
       notice.textContent = 'Vault funded.';
       inspect.href = `${explorer}/tx/${receipt.hash}`;
@@ -101,6 +108,6 @@ button.onclick = async () => {
     button.disabled = false;
   }
 };
-review().catch(() => {
+getQuote().then(review).catch(() => {
   notice.textContent = 'Could not verify the funding request.';
 });

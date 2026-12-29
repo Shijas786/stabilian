@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scValToNative } from '@stellar/stellar-sdk';
 import {
-  amount, balanceAmount, collateralMarket, healthTriggerReason, marketMismatch, number, phase,
+  amount, balanceAmount, collateralMarket, healthIssue, healthTriggerReason, marketMismatch, number, phase,
   policyTerms, repaymentLimit, totals, visiblePolicies,
 } from '../client/portfolio.mjs';
 import { createPolicy, openLoan } from '../client/position.mjs';
 import deployment from '../deployment.json' with { type: 'json' };
 import { nextStep } from '../client/guide.mjs';
 import { providerMessage } from '../lib/alerts.mjs';
+import { healthReading } from '../lib/risk.mjs';
 
 const input = { payout: '2', premium: '0.1', minutes: '60', trigger: '0.1' };
 const position = {
@@ -177,6 +178,7 @@ test('mixed collateral pauses funded health coverage but leaves price coverage a
   const health = vault('Active');
   health.state.terms.trigger_price = '-11000000';
   health.market = market;
+  health.riskStatus = 'eligible';
   const price = vault('Active');
   price.state.terms.trigger_price = '1000000';
   price.market = market;
@@ -189,6 +191,39 @@ test('mixed collateral pauses funded health coverage but leaves price coverage a
   assert.deepEqual(summary.active, [price]);
   assert.deepEqual(summary.paused, [health]);
   assert.equal(summary.covered, 200n);
+});
+
+test('only verified health cover counts, even when all shares belong to the same pair', async () => {
+  const market = deployment.markets[0];
+  const position = { reserves: [
+    { asset: market.collateral, b: 400000000n, d: 0n },
+    { asset: market.debt, b: 0n, d: 81000000n },
+  ] };
+  const row = vault('Active', '50000000');
+  row.market = market;
+  row.state.terms.trigger_price = '-11000000';
+  row.state.terms.max_payout = row.locked;
+  const summary = () => totals([row], 'owner', false, 100, position);
+  assert.equal(summary().covered, 0n);
+  for (const [error, code] of [['HostError: Error(Contract, #14)', 'exposureChanged'],
+    ['Error(Contract, #10)', 'invalidPosition'], ['Error(Contract, #13)', 'invalidQuote'],
+    ['RPC offline', 'unavailable']]) {
+    const result = await healthReading('vault', async () => { throw Error(error); });
+    assert.equal(result.code, code);
+    row.riskStatus = result.code;
+    assert.equal(summary().covered, 0n);
+    assert.deepEqual(summary().paused, [row]);
+    assert.equal(totals([row], 'seller', true, 100).locked, 50000000n);
+    if (code === 'exposureChanged') assert.match(healthIssue(row, position), /Paused: restore your collateral or debt/);
+  }
+  const valid = await healthReading('vault', async (address, method) => {
+    assert.deepEqual([address, method], ['vault', 'risk']);
+    return { health: 11990000n, timestamp: 100n };
+  });
+  assert.deepEqual(valid.quote, [11990000n, 100n]);
+  row.riskStatus = valid.code;
+  assert.equal(summary().covered, 50000000n);
+  assert.equal((await healthReading('vault', async () => ({ health: null }))).code, 'ineligible');
 });
 
 test('deadline and grace periods remain inclusive', () => {

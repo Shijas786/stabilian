@@ -3,7 +3,7 @@ import { amount, balanceAmount, collateralMarket, healthTriggerReason, marketMis
 import { renderOverview } from './overview.mjs';
 import { snapshotPlan } from '../lib/plan.mjs';
 import { preview } from '../lib/underwriting.mjs';
-import { healthNotice, riskRows, triggerLabel } from './offer.mjs';
+import { healthNotice, riskRows, triggerLabel, testPriceNotice } from './offer.mjs';
 import { renderVaults, inspect } from './vaults.mjs';
 import { monitor } from './monitor.mjs';
 import { nextStep, steps } from './guide.mjs';
@@ -166,7 +166,7 @@ function loan() {
       const collateral = amount(input.collateral), debt = amount(input.debt);
       if (collateral > BigInt(snapshot.funds.collateral)) throw Error(`Not enough ${collateralSymbol} available.`);
       review('Open loan', [[`Supply ${collateralSymbol}`, number(collateral)], [`Borrow ${debtSymbol}`, number(debt)]],
-        'Interest accrues on debt. Blend may liquidate collateral when health falls below 1.',
+        `${testPriceNotice} Interest accrues on debt. Blend may liquidate collateral when health falls below 1.`,
         (w, owner) => openLoan(w, owner, collateral, debt, activeMarket));
     });
 }
@@ -174,11 +174,12 @@ function loan() {
 function requestPolicy() {
   const position = snapshot.position;
   const reason = healthTriggerReason(position, activeMarket);
-  const health = button('Blend loan health · recommended', () => policyForm(true), 'primary');
+  const health = button('Blend loan health · test price', () => policyForm(true));
   health.disabled = Boolean(reason);
   if (reason) health.title = reason;
   const options = [
-    el('p', `The provider reviews this trigger before locking ${activeMarket.debtSymbol}. Blend loan health is recommended: it follows the same price Blend uses to liquidate. The ${activeMarket.oracleAsset} price feed is a separate source and can differ from Blend’s price.`),
+    el('p', testPriceNotice, 'market-warning'),
+    el('p', `Loan health uses Blend’s liquidation price. The guarded ${activeMarket.oracleAsset} price feed is separate and can move independently.`),
     health,
   ];
   if (reason) options.push(el('small', reason));

@@ -1,6 +1,8 @@
 import { Address, Operation, nativeToScVal } from '@stellar/stellar-sdk';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, renameSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import live from '../deployment.json' with { type: 'json' };
+import { defaultMarket } from '../lib/markets.mjs';
 import {
   addr,
   bytes,
@@ -22,9 +24,14 @@ import {
   xlm,
 } from './stellar.mjs';
 
+if (live.network !== 'testnet' || defaultMarket.pool !== pool || defaultMarket.collateral !== xlm ||
+    defaultMarket.debt !== usdc || defaultMarket.oracleAsset !== 'XLM') {
+  throw Error('Expected the shared Blend testnet XLM/USDC pool as the default market.');
+}
 const { admin } = roles();
 const deployer = admin.publicKey();
 const record = {
+  ...live,
   network: 'testnet',
   deployer,
   pool,
@@ -33,17 +40,15 @@ const record = {
   reflector,
   chainlink,
   feedId,
-  uploads: {},
-  deployments: {},
+  uploads: { ...live.uploads },
+  deployments: { ...live.deployments },
 };
-const checkpoint = () => write('deployment.json', record);
 
 async function upload(name) {
   const wasm = readFileSync(`target/wasm32v1-none/release/shield_${name}.wasm`);
   const { hash, ledger, value } = await send(admin, Operation.uploadContractWasm({ wasm }));
   const wasmHash = Buffer.from(value);
   record.uploads[name] = { hash, ledger, wasmHash: wasmHash.toString('hex') };
-  checkpoint();
   return wasmHash;
 }
 
@@ -58,7 +63,6 @@ async function deploy(name, wasmHash, ...constructorArgs) {
     }),
   );
   record.deployments[name] = { hash, ledger, address: value };
-  checkpoint();
   console.log(name, value);
   return value;
 }
@@ -83,13 +87,8 @@ function config(maxAge) {
 }
 
 // The oracle guard is unchanged between releases, so a redeploy keeps the live one.
-const live = existsSync('deployment.json') ? JSON.parse(readFileSync('deployment.json')) : null;
-let guard = live?.deployments.guard.address;
-if (guard) {
-  record.uploads.oracle_guard = live.uploads.oracle_guard;
-  record.deployments.guard = live.deployments.guard;
-  record.deployments.strictGuard = live.deployments.strictGuard;
-} else {
+let guard = live.deployments?.guard?.address;
+if (!guard) {
   const oracle = await upload('oracle_guard');
   guard = await deploy('guard', oracle, config(600));
   await deploy('strictGuard', oracle, config(1));
@@ -97,4 +96,10 @@ if (guard) {
 console.log('XLM/USD', await view(guard, 'quote', sym('XLM')));
 const policy = await upload('policy');
 const factory = await upload('factory');
-await deploy('factory', factory, addr(deployer), nativeToScVal('policy-v1'), bytes(policy), market(guard));
+const address = await deploy('factory', factory, addr(deployer), nativeToScVal('policy-v1'), bytes(policy), market(guard));
+
+// Publish the new hashes and market addresses together, never a partial deployment.
+record.markets = [{ ...defaultMarket, guard, factory: address }, ...live.markets.slice(1)];
+const temp = `deployment.json.${process.pid}.tmp`;
+write(temp, record);
+renameSync(temp, 'deployment.json');

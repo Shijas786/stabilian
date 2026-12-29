@@ -2,14 +2,21 @@ import { balance, u64, view } from '../scripts/stellar.mjs';
 import { account, endpoint, Invalid } from '../lib/http.mjs';
 import { fundingLink } from '../public/funding-link.js';
 import { marketById } from '../lib/markets.mjs';
+import { healthReading } from '../lib/risk.mjs';
 
 async function read(index, market) {
   const address = await view(market.factory, 'policy_at', u64(index));
   if (!address) return { index, unavailable: true };
-  const [state, [premium, collateral], locked] = await Promise.all([
-    view(address, 'get'), view(address, 'payment_refs'), balance(address, market.debt),
+  const state = await view(address, 'get');
+  return policyRow(index, market, address, state);
+}
+
+async function policyRow(index, market, address, state) {
+  const checkHealth = state.status[0] === 'Active' && state.terms.trigger_price < 0n;
+  const [[premium, collateral], locked, risk] = await Promise.all([
+    view(address, 'payment_refs'), balance(address, market.debt), checkHealth ? healthReading(address) : null,
   ]);
-  return { index, address, state, references: { premium, collateral }, locked, marketId: market.id, market,
+  return { index, address, state, riskStatus: risk?.code, references: { premium, collateral }, locked, marketId: market.id, market,
     fundingUrl: fundingLink(index, address, market.id) };
 }
 
@@ -25,7 +32,7 @@ async function owned(owner, count, market) {
       const address = await view(market.factory, 'policy_at', u64(index));
       if (!address) return { index, unavailable: true };
       const state = await view(address, 'get');
-      return state.terms.borrower === owner || state.provider === owner ? read(index, market) : null;
+      return state.terms.borrower === owner || state.provider === owner ? policyRow(index, market, address, state) : null;
     }));
     policies.push(...rows.filter(Boolean));
   }

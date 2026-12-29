@@ -3,10 +3,22 @@ import { number, price } from './portfolio.mjs';
 
 export const triggerLabel = (t, asset = 'XLM') =>
   BigInt(t) < 0n ? `Blend ≤ ${number(-BigInt(t))}` : `${asset} ≤ ${price(t)}`;
-export const healthNotice = 'Health is checked live through expiry, not during grace. More debt shares, fewer collateral shares or another asset can block settlement.';
+export const testPriceNotice = 'Blend uses a test price that does not follow the market. A market drop alone may not trigger a health payout.';
+export const healthRules = 'Health is checked through expiry, not during grace. More debt shares, fewer collateral shares or another asset can block settlement.';
+export const healthNotice = `Blend’s test price does not track the market. ${healthRules}`;
 
-export function fundingKey({ terms, plan }) {
-  return JSON.stringify([terms, plan?.minimum, plan?.meetsTarget, plan?.suggested]);
+export function reviewedFunding(reviewed, fresh) {
+  if (!reviewed?.canFund || !fresh?.canFund || reviewed.provider !== fresh.provider ||
+      reviewed.marketId !== fresh.marketId || JSON.stringify(reviewed.terms) !== JSON.stringify(fresh.terms)) return null;
+  const trigger = BigInt(reviewed.terms.trigger_price);
+  const minimum = reviewed.plan?.minimum;
+  if (trigger < 0n) {
+    // Interest moves the projection between ledgers. Only the reviewed floor binds the provider.
+    if (minimum == null || BigInt(minimum) <= -trigger || fresh.market == null ||
+        BigInt(fresh.market) < BigInt(minimum)) return null;
+  } else if (reviewed.plan?.meetsTarget !== fresh.plan?.meetsTarget ||
+      reviewed.plan?.suggested !== fresh.plan?.suggested) return null;
+  return fundingArgs(reviewed.provider, trigger, minimum);
 }
 
 export function fundingArgs(provider, trigger, minimum) {

@@ -16,6 +16,8 @@ Provider (USDC) ─────────────────────�
 
 ![Try to break it — live testnet refusal receipts](docs/break.png)
 
+**Test prices:** All three testnet markets use a Blend test price that does not follow the market. A real price drop may not trigger a health payout. The guarded USD feed is separate. The dashboard excludes health cover when the vault rejects the position or eligibility cannot be verified.
+
 ## Two loans, one price drop
 
 Open **Compare receipts** on the [dashboard](https://stabilian.vercel.app/position.html#proof). Both testnet loans started with 100 XLM collateral and 30 USDC borrowed. An [oracle change](https://stellar.expert/explorer/testnet/tx/d54d37a3035dc66cdefbcc3e91a7d4c238115705ce6ddb7bf7d4819c42f31519) from $0.42 to $0.34 took both below 1.0 health.
@@ -154,6 +156,8 @@ npm run deploy
 npm run e2e
 npm run verify
 ```
+
+Keep the checked-in `deployment.json` as the starting manifest. `npm run deploy` replaces the default XLM market's factory, reuses its guard when available and preserves the other markets. It writes the manifest only after successful deployment.
 
 The account step uses Friendbot and Blend's one-time faucet. The run requires a liquid Blend testnet pool and fresh, agreeing feeds. It submits real testnet transactions and waits for the second policy to expire. The remaining testnet debt stays open.
 
